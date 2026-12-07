@@ -54,7 +54,7 @@ struct MeetingTagBar: View {
             }
         }
         .padding(.horizontal, 6)
-        .overlay(alignment: .bottom) { Divider().zIndex(-1) }
+        .background(alignment: .bottom) { Divider() }
     }
 }
 
@@ -63,6 +63,7 @@ private struct MeetingTagMenu: View {
     let active: MeetingTagFilter
     let choose: (MeetingTagFilter?) -> Void
     @State private var search = ""
+    @State private var highlight: MeetingTagFilter?
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -70,26 +71,41 @@ private struct MeetingTagMenu: View {
         let options = catalog.options(for: active).filter { needle.isEmpty || MeetingTags.key($0.title).contains(needle) }
         VStack(alignment: .leading, spacing: 8) {
             TextField("查找标签", text: $search).textFieldStyle(.roundedBorder).focused($focused)
+                .onSubmit {
+                    if let option = options.first(where: { $0 == highlight }) ?? options.first { choose(option) }
+                }
+                .onKeyPress(keys: [.upArrow, .downArrow]) { key in
+                    highlight = MeetingTagFilter.next(in: options, after: highlight, step: key.key == .downArrow ? 1 : -1)
+                    return .handled
+                }
+                .onChange(of: search) { _, _ in highlight = nil }
             if options.isEmpty {
                 Text("没有匹配的标签").font(.callout).foregroundStyle(Palette.secondary).padding(.vertical, 6)
             } else {
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(options) { option in
-                            Button { choose(option) } label: {
-                                HStack(spacing: 6) {
-                                    Text(verbatim: option.title).lineLimit(1)
-                                    Spacer()
-                                    Text(verbatim: String(catalog.count(for: option))).monospacedDigit()
-                                        .foregroundStyle(Palette.secondary)
-                                    Image(systemName: "checkmark").foregroundStyle(Palette.accentInk)
-                                        .opacity(option == active ? 1 : 0).accessibilityHidden(true)
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        VStack(spacing: 0) {
+                            ForEach(options) { option in
+                                Button { choose(option) } label: {
+                                    HStack(spacing: 6) {
+                                        Text(verbatim: option.title).lineLimit(1)
+                                        Spacer()
+                                        Text(verbatim: String(catalog.count(for: option))).monospacedDigit()
+                                            .foregroundStyle(Palette.secondary)
+                                        Image(systemName: "checkmark").foregroundStyle(Palette.accentInk)
+                                            .opacity(option == active ? 1 : 0).accessibilityHidden(true)
+                                    }
+                                    .padding(.horizontal, 4).frame(height: 28).contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 4).frame(height: 28).contentShape(Rectangle())
+                                .buttonStyle(.plain).help(option.title)
+                                .background(RoundedRectangle(cornerRadius: 4).fill(highlight == option ? Palette.accentPale : Color.clear))
+                                .accessibilityAddTraits(option == active ? .isSelected : [])
+                                .id(option.id)
                             }
-                            .buttonStyle(.plain).help(option.title)
-                            .accessibilityAddTraits(option == active ? .isSelected : [])
                         }
+                    }
+                    .onChange(of: highlight) { _, option in
+                        if let option { proxy.scrollTo(option.id) }
                     }
                 }
                 .frame(height: min(196, CGFloat(options.count) * 28))
@@ -100,17 +116,23 @@ private struct MeetingTagMenu: View {
     }
 }
 
+struct MeetingTagDraft {
+    var meetingID: String?
+    var labels: [String] = []
+    var input = ""
+}
+
 struct MeetingTagHeader: View {
-    let tags: [String]
+    let session: Session
     let catalog: MeetingTagCatalog
+    @Binding var draft: MeetingTagDraft
     let activate: (String) -> Void
     let save: ([String]) -> Void
-    @State private var editing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             FlowLayout(spacing: 5) {
-                ForEach(MeetingTags.unique(tags), id: \.self) { name in
+                ForEach(MeetingTags.unique(session.tags ?? []), id: \.self) { name in
                     Button { activate(name) } label: {
                         Text(verbatim: name).lineLimit(1).truncationMode(.tail)
                             .font(.system(size: 12)).foregroundStyle(Palette.ink)
@@ -119,16 +141,21 @@ struct MeetingTagHeader: View {
                     }
                     .buttonStyle(.plain).help(L("只看标有「\(name)」的会议"))
                 }
-                Button { editing.toggle() } label: {
+                Button {
+                    draft = draft.meetingID == session.id ? MeetingTagDraft() : MeetingTagDraft(
+                        meetingID: session.id, labels: MeetingTags.unique(session.tags ?? [], existing: catalog.labels))
+                } label: {
                     Label("编辑标签", systemImage: "tag")
                         .font(.system(size: 12)).foregroundStyle(Palette.secondary).padding(.vertical, 3)
                 }
                 .buttonStyle(.plain)
             }
-            if editing {
-                MeetingTagEditor(tags: tags, catalog: catalog) { result in
-                    editing = false
-                    if let result { save(result) }
+            if draft.meetingID == session.id {
+                MeetingTagEditor(catalog: catalog, draft: $draft) { commit in
+                    guard draft.meetingID == session.id else { return }
+                    let labels = draft.labels
+                    draft = MeetingTagDraft()
+                    if commit { save(labels) }
                 }
             }
         }
@@ -137,31 +164,24 @@ struct MeetingTagHeader: View {
 
 private struct MeetingTagEditor: View {
     let catalog: MeetingTagCatalog
-    let finish: ([String]?) -> Void
-    @State private var draft: [String]
-    @State private var input = ""
+    @Binding var draft: MeetingTagDraft
+    let finish: (Bool) -> Void
     @FocusState private var focused: Bool
 
-    init(tags: [String], catalog: MeetingTagCatalog, finish: @escaping ([String]?) -> Void) {
-        self.catalog = catalog
-        self.finish = finish
-        _draft = State(initialValue: MeetingTags.unique(tags, existing: catalog.labels))
-    }
-
     var body: some View {
-        let key = MeetingTags.key(input)
-        let labels = MeetingTags.unique(catalog.labels + draft)
+        let key = MeetingTags.key(draft.input)
+        let labels = MeetingTags.unique(catalog.labels + draft.labels)
         let choices = labels.filter { key.isEmpty || MeetingTags.key($0).contains(key) }
         let exact = choices.first { MeetingTags.key($0) == key }
         VStack(alignment: .leading, spacing: 8) {
-            TextField("查找或创建标签", text: $input).textFieldStyle(.roundedBorder).focused($focused)
-                .onSubmit { add(exact ?? input) }
+            TextField("查找或创建标签", text: $draft.input).textFieldStyle(.roundedBorder).focused($focused)
+                .onSubmit { add(exact ?? draft.input) }
             if !choices.isEmpty {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(choices, id: \.self) { label in
-                            Toggle(isOn: Binding(get: { draft.contains(label) }, set: { selected in
-                                if selected { draft.append(label) } else { draft.removeAll { $0 == label } }
+                            Toggle(isOn: Binding(get: { draft.labels.contains(label) }, set: { selected in
+                                if selected { draft.labels.append(label) } else { draft.labels.removeAll { $0 == label } }
                             })) {
                                 Text(verbatim: label).lineLimit(1)
                             }
@@ -173,29 +193,29 @@ private struct MeetingTagEditor: View {
                 .frame(height: min(130, CGFloat(choices.count) * 26))
             }
             if !key.isEmpty, exact == nil {
-                Button { add(input) } label: {
-                    Label(L("创建「\(MeetingTags.name(input))」"), systemImage: "plus")
+                Button { add(draft.input) } label: {
+                    Label(L("创建「\(MeetingTags.name(draft.input))」"), systemImage: "plus")
                         .lineLimit(1).truncationMode(.middle)
                 }
                 .buttonStyle(.plain).foregroundStyle(Palette.accentInk)
             }
             HStack {
-                Text("已选 \(draft.count) 个").font(.caption).foregroundStyle(Palette.secondary)
+                Text("已选 \(draft.labels.count) 个").font(.caption).foregroundStyle(Palette.secondary)
                 Spacer()
-                Button("取消") { finish(nil) }.keyboardShortcut(.cancelAction)
-                Button("完成") { finish(draft) }.buttonStyle(.borderedProminent).tint(Palette.accentInk)
+                Button("取消") { finish(false) }.keyboardShortcut(.cancelAction)
+                Button("完成") { finish(true) }.buttonStyle(.borderedProminent).tint(Palette.accentInk)
             }
             .controlSize(.small)
         }
         .padding(12).frame(maxWidth: 320)
         .background(RoundedRectangle(cornerRadius: 8).fill(MainWindowView.listTint))
         .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(MainWindowView.hairline) }
-        .onAppear { focused = true }.onExitCommand { finish(nil) }
+        .onAppear { focused = true }.onExitCommand { finish(false) }
     }
 
     private func add(_ text: String) {
-        draft = MeetingTags.unique(draft + [text], existing: catalog.labels)
-        input = ""
+        draft.labels = MeetingTags.unique(draft.labels + [text], existing: catalog.labels)
+        draft.input = ""
         focused = true
     }
 }

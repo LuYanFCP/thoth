@@ -39,6 +39,14 @@ enum MeetingTagFilter: Equatable, Identifiable {
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
+    static func next(in options: [Self], after selection: Self?, step: Int) -> Self? {
+        guard !options.isEmpty else { return nil }
+        guard let selection, let index = options.firstIndex(of: selection) else {
+            return step > 0 ? options.first : options.last
+        }
+        return options[(index + (step > 0 ? 1 : -1) + options.count) % options.count]
+    }
+
     func meetings(in sessions: [Session], query: String) -> [Session] {
         let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
         if self == .all && query.isEmpty { return sessions }

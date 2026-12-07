@@ -764,9 +764,11 @@ struct MainWindowView: View {
     @StateObject private var player = RecordingPlayer()
     @State private var dropping = false
     @State private var selection: String?
+    @State private var displayedID: String?
     @State private var query = ""
     @State private var tagFilter = MeetingTagFilter.all
     @State private var tagCatalog = MeetingTagCatalog([])
+    @State private var tagDraft = MeetingTagDraft()
     @State private var matchIndex = 0
     @State private var view = "both"
     @State private var tab = "notes"
@@ -807,7 +809,7 @@ struct MainWindowView: View {
         if !matches.isEmpty, let s = current, importer.status(of: s) == nil { tab = "transcript" }
     }
 
-    private var current: Session? { store.session(selection) }
+    private var current: Session? { store.session(displayedID) }
 
     private func loadPlayer() {
         guard let s = current, s.id != store.liveID else { player.load(nil); return }
@@ -826,7 +828,7 @@ struct MainWindowView: View {
             detail(shown)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
-                .overlay(alignment: .bottom) { SpeakerUndoToast(model: model, session: selection) }
+                .overlay(alignment: .bottom) { SpeakerUndoToast(model: model, session: shown?.id) }
         }
         .background(Color.white.ignoresSafeArea())
         .background(Button("") { searchFocused = true }.keyboardShortcut("f").opacity(0))
@@ -838,10 +840,14 @@ struct MainWindowView: View {
         } isTargeted: { dropping = $0 }
         .overlay { if dropping { ImportDropOverlay() } }
         .onChange(of: store.sessions.map(\.tags), initial: true) { _, tags in tagCatalog = MeetingTagCatalog(tags) }
-        .onChange(of: shown?.id, initial: true) { _, id in selection = id }
+        .onChange(of: shown?.id, initial: true) { _, id in
+            displayedID = id
+            if selection != nil || tagFilter != .all || !query.isEmpty { selection = id }
+            if tagDraft.meetingID != nil, tagDraft.meetingID != id { tagDraft = MeetingTagDraft() }
+        }
         .onChange(of: current?.id, initial: true) { _, _ in loadPlayer() }
         .onChange(of: query) { _, _ in showMatches() }
-        .onChange(of: selection) { _, _ in if !query.isEmpty { showMatches() } }
+        .onChange(of: displayedID) { _, _ in if !query.isEmpty { showMatches() } }
         .onChange(of: store.liveID) { _, _ in loadPlayer() }
         .onChange(of: store.audioFinished) { _, id in if id == current?.id { player.unload(); loadPlayer() } }
         .onAppear {
@@ -878,7 +884,10 @@ struct MainWindowView: View {
     // MARK: Sidebar
 
     private func sidebar(_ records: [Session], selectedID: String?) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let groups = RecordList.groups(records)
+        let canFold = query.isEmpty && tagFilter == .all && groups.count > 1
+        let selectedIsOlder = canFold && selectedID != nil && groups.first?.sessions.contains { $0.id == selectedID } == false
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondary)
                 TextField("搜索", text: $query).textFieldStyle(.plain).focused($searchFocused)
@@ -897,16 +906,19 @@ struct MainWindowView: View {
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    let all = RecordList.groups(records)
-                    let canFold = query.isEmpty && tagFilter == .all && all.count > 1
                     let folded = canFold && !showOlder
-                    ForEach(Array((folded ? Array(all.prefix(1)) : all).enumerated()), id: \.element.title) { i, g in
+                    ForEach(Array((folded ? Array(groups.prefix(1)) : groups).enumerated()), id: \.element.title) { i, g in
                         Text(g.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
                             .padding(.horizontal, 12).padding(.top, i == 0 ? 0 : 18).padding(.bottom, 6)
                         ForEach(g.sessions) { sessionRow($0, selected: $0.id == selectedID) }
                     }
                     if canFold {
-                        Button { withAnimation(.easeOut(duration: 0.2)) { showOlder.toggle() } } label: {
+                        Button {
+                            withAnimation(.easeOut(duration: 0.2)) {
+                                if showOlder && selectedIsOlder { selection = groups.first?.sessions.first?.id }
+                                showOlder.toggle()
+                            }
+                        } label: {
                             HStack {
                                 Text(showOlder ? L("收起更早的会议") : L("更早的会议"))
                                 Spacer()
@@ -925,8 +937,8 @@ struct MainWindowView: View {
             .scrollIndicators(.never)
         }
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 14)
-        .onChange(of: selection) { _, id in
-            if let id, let first = RecordList.groups(records).first, !first.sessions.contains(where: { $0.id == id }) { showOlder = true }
+        .onChange(of: selectedIsOlder, initial: true) { _, older in
+            if older { showOlder = true }
         }
     }
 
@@ -1248,7 +1260,7 @@ struct MainWindowView: View {
                     .help(([dateLine(s, live: live)] + more.compactMap { $0 }).joined(separator: " · "))
             }
             RecordTitleField(session: s, store: store).id(s.id).padding(.top, 8)
-            MeetingTagHeader(tags: s.tags ?? [], catalog: tagCatalog, activate: { tagFilter = .tag($0) },
+            MeetingTagHeader(session: s, catalog: tagCatalog, draft: $tagDraft, activate: { tagFilter = .tag($0) },
                              save: { store.setTags($0, for: s.id) })
                 .id(s.id).padding(.top, 7)
             if !live { FolderExportLine(exporter: model.folderExport, model: model, session: s).padding(.top, 8) }

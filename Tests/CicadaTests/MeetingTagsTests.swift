@@ -34,6 +34,15 @@ import Testing
         #expect(MeetingTagFilter.all.meetings(in: records, query: "").map(\.id) == records.map(\.id))
     }
 
+    @Test func keyboardNavigationWrapsThroughOnlyTheVisibleTags() {
+        let options: [MeetingTagFilter] = [.tag("A"), .tag("B"), .untagged]
+        #expect(MeetingTagFilter.next(in: options, after: nil, step: 1) == .tag("A"))
+        #expect(MeetingTagFilter.next(in: options, after: nil, step: -1) == .untagged)
+        #expect(MeetingTagFilter.next(in: options, after: .untagged, step: 1) == .tag("A"))
+        #expect(MeetingTagFilter.next(in: [.tag("B")], after: .tag("A"), step: 1) == .tag("B"))
+        #expect(MeetingTagFilter.next(in: [], after: .tag("B"), step: 1) == nil)
+    }
+
     @Test func tagsSurviveReloadAndRecordEdits() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
