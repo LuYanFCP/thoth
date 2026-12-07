@@ -765,6 +765,8 @@ struct MainWindowView: View {
     @State private var dropping = false
     @State private var selection: String?
     @State private var query = ""
+    @State private var tagFilter = MeetingTagFilter.all
+    @State private var tagCatalog = MeetingTagCatalog([])
     @State private var matchIndex = 0
     @State private var view = "both"
     @State private var tab = "notes"
@@ -784,11 +786,7 @@ struct MainWindowView: View {
     private var wideEnough: Bool { detailWidth >= 940 }
 
     private var filtered: [Session] {
-        guard !query.isEmpty else { return store.sessions }
-        return store.sessions.filter { s in
-            let terms = TranscriptSearch.terms(query, notes: s.notes?.terms ?? [])
-            return s.matchesTitle(query) || s.lines.contains { TranscriptSearch.matches($0, terms) }
-        }
+        tagFilter.meetings(in: store.sessions, query: query)
     }
 
     private var searchTerms: [String] { TranscriptSearch.terms(query, notes: current?.notes?.terms ?? []) }
@@ -809,7 +807,7 @@ struct MainWindowView: View {
         if !matches.isEmpty, let s = current, importer.status(of: s) == nil { tab = "transcript" }
     }
 
-    private var current: Session? { store.session(selection ?? store.sessions.first?.id) }
+    private var current: Session? { store.session(selection) }
 
     private func loadPlayer() {
         guard let s = current, s.id != store.liveID else { player.load(nil); return }
@@ -817,13 +815,15 @@ struct MainWindowView: View {
     }
 
     var body: some View {
+        let records = filtered
+        let shown = records.first { $0.id == selection } ?? records.first
         HStack(spacing: 0) {
             if !store.sessions.isEmpty {
-                sidebar
+                sidebar(records, selectedID: shown?.id)
                     .frame(width: 232)
                     .background(UnevenRoundedRectangle(topTrailingRadius: 14).fill(Self.listTint).ignoresSafeArea(edges: .bottom))
             }
-            detail
+            detail(shown)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { detailWidth = $0 }
                 .overlay(alignment: .bottom) { SpeakerUndoToast(model: model, session: selection) }
@@ -837,6 +837,8 @@ struct MainWindowView: View {
             return true
         } isTargeted: { dropping = $0 }
         .overlay { if dropping { ImportDropOverlay() } }
+        .onChange(of: store.sessions.map(\.tags), initial: true) { _, tags in tagCatalog = MeetingTagCatalog(tags) }
+        .onChange(of: shown?.id, initial: true) { _, id in selection = id }
         .onChange(of: current?.id, initial: true) { _, _ in loadPlayer() }
         .onChange(of: query) { _, _ in showMatches() }
         .onChange(of: selection) { _, _ in if !query.isEmpty { showMatches() } }
@@ -861,7 +863,9 @@ struct MainWindowView: View {
             if let t = n.object as? Double { player.play(from: t) }
         }
         .onChange(of: model.mainShow) { _, show in
-            guard let parts = show?.split(separator: ",").map(String.init), let id = parts.first else { return }
+            guard let parts = show?.split(separator: ",").map(String.init), let id = parts.first, let target = store.session(id) else { return }
+            if tagFilter.meetings(in: [target], query: "").isEmpty { tagFilter = .all }
+            if MeetingTagFilter.all.meetings(in: [target], query: query).isEmpty { query = "" }
             selection = id
             tab = parts.count > 1 ? parts[1] : "notes"
             if parts.count > 2 { view = parts[2] }
@@ -873,34 +877,35 @@ struct MainWindowView: View {
 
     // MARK: Sidebar
 
-    private var sidebar: some View {
+    private func sidebar(_ records: [Session], selectedID: String?) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(Palette.secondary)
                 TextField("搜索", text: $query).textFieldStyle(.plain).focused($searchFocused)
                     .onSubmit { step(1) }
-                if query.isEmpty {
-                    Text("⌘F").font(.system(size: 11)).foregroundStyle(Palette.secondary)
-                } else {
+                Text(records.count == 1 ? L("1 场") : L("\(records.count) 场"))
+                    .font(.system(size: 11).monospacedDigit()).foregroundStyle(Palette.secondary).fixedSize()
+                if !query.isEmpty {
                     Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
                         .buttonStyle(.plain).foregroundStyle(Palette.secondary).help("清除")
                 }
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12).frame(height: 30)
-            .padding(.bottom, query.isEmpty || matches.isEmpty ? 6 : 0)
+            MeetingTagBar(catalog: tagCatalog, filter: $tagFilter)
             if !query.isEmpty, !matches.isEmpty { matchBar }
 
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    let all = RecordList.groups(filtered)
-                    let folded = query.isEmpty && !showOlder && all.count > 1
+                    let all = RecordList.groups(records)
+                    let canFold = query.isEmpty && tagFilter == .all && all.count > 1
+                    let folded = canFold && !showOlder
                     ForEach(Array((folded ? Array(all.prefix(1)) : all).enumerated()), id: \.element.title) { i, g in
                         Text(g.title).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
                             .padding(.horizontal, 12).padding(.top, i == 0 ? 0 : 18).padding(.bottom, 6)
-                        ForEach(g.sessions) { sessionRow($0) }
+                        ForEach(g.sessions) { sessionRow($0, selected: $0.id == selectedID) }
                     }
-                    if query.isEmpty && all.count > 1 {
+                    if canFold {
                         Button { withAnimation(.easeOut(duration: 0.2)) { showOlder.toggle() } } label: {
                             HStack {
                                 Text(showOlder ? L("收起更早的会议") : L("更早的会议"))
@@ -915,17 +920,13 @@ struct MainWindowView: View {
                         .buttonStyle(.plain)
                         .padding(.top, 12)
                     }
-                    if filtered.isEmpty {
-                        Text("没有找到“\(query)”").font(.system(size: 12)).foregroundStyle(Palette.secondary)
-                            .padding(.horizontal, 10)
-                    }
                 }
             }
             .scrollIndicators(.never)
         }
         .padding(.horizontal, 10).padding(.top, 10).padding(.bottom, 14)
         .onChange(of: selection) { _, id in
-            if let id, let first = RecordList.groups(filtered).first, !first.sessions.contains(where: { $0.id == id }) { showOlder = true }
+            if let id, let first = RecordList.groups(records).first, !first.sessions.contains(where: { $0.id == id }) { showOlder = true }
         }
     }
 
@@ -949,8 +950,7 @@ struct MainWindowView: View {
         .buttonStyle(.plain).help(help).accessibilityLabel(help)
     }
 
-    private func sessionRow(_ s: Session) -> some View {
-        let selected = s.id == (selection ?? store.sessions.first?.id)
+    private func sessionRow(_ s: Session, selected: Bool) -> some View {
         let live = s.id == store.liveID
         return Button {
             selection = s.id
@@ -1028,20 +1028,18 @@ struct MainWindowView: View {
     // MARK: Detail
 
     @ViewBuilder
-    private var detail: some View {
-        if let s = current {
+    private func detail(_ shown: Session?) -> some View {
+        if let s = shown {
             VStack(spacing: 0) {
                 if s.lines.isEmpty {
                     ScrollView {
                         header(s).frame(maxWidth: 680).padding(.horizontal, 44).padding(.vertical, 36)
                             .frame(maxWidth: .infinity)
+                        Text(s.id == store.liveID ? L("正在听，说话的内容会出现在这里")
+                             : working(s) ? L("转出的文字会陆续出现在这里")
+                             : s.fromRecording ? L("还没有文字记录") : L("这场会议没有记录到内容"))
+                            .font(.system(size: 13)).foregroundStyle(Palette.secondary).padding(.vertical, 24)
                     }
-                        .overlay {
-                            Text(s.id == store.liveID ? L("正在听，说话的内容会出现在这里")
-                                 : working(s) ? L("转出的文字会陆续出现在这里")
-                                 : s.fromRecording ? L("还没有文字记录") : L("这场会议没有记录到内容"))
-                                .font(.system(size: 13)).foregroundStyle(Palette.secondary)
-                        }
                 } else if tab == "notes", importer.status(of: s) == nil {
                     HStack(spacing: 0) {
                         SessionNotesView(model: model, engine: model.notes, ai: model.textAI, session: s,
@@ -1067,6 +1065,12 @@ struct MainWindowView: View {
             }
             .onChange(of: s.id) { _, _ in pinned = false }
             .onChange(of: tab) { _, _ in pinned = false }
+        } else if !store.sessions.isEmpty || tagFilter != .all || !query.isEmpty {
+            VStack(spacing: 12) {
+                Text("没有符合条件的会议").font(.system(size: 18, weight: .semibold))
+                Button("清除筛选") { query = ""; tagFilter = .all }
+                    .buttonStyle(.plain).foregroundStyle(Palette.accentInk)
+            }
         } else {
             welcome
         }
@@ -1244,6 +1248,9 @@ struct MainWindowView: View {
                     .help(([dateLine(s, live: live)] + more.compactMap { $0 }).joined(separator: " · "))
             }
             RecordTitleField(session: s, store: store).id(s.id).padding(.top, 8)
+            MeetingTagHeader(tags: s.tags ?? [], catalog: tagCatalog, activate: { tagFilter = .tag($0) },
+                             save: { store.setTags($0, for: s.id) })
+                .id(s.id).padding(.top, 7)
             if !live { FolderExportLine(exporter: model.folderExport, model: model, session: s).padding(.top, 8) }
             if s.sourcePath != nil {
                 VStack(alignment: .leading, spacing: 12) {

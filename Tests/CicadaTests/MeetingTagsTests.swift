@@ -3,6 +3,37 @@ import Testing
 @testable import Cicada
 
 @MainActor @Suite struct MeetingTagsTests {
+    private func record(_ id: String, _ tags: [String]?) -> Session {
+        Session(id: id, title: id, startedAt: Date(), lines: [], hasAudio: false, tags: tags)
+    }
+
+    @Test func shortcutsCountMeetingsAndKeepTheActiveChoiceVisible() {
+        let tags = [["Alpha", "ALPHA", "Beta"], ["Beta", "Alpha"], ["Gamma"], [" "], nil]
+        let catalog = MeetingTagCatalog(tags)
+        #expect(catalog.count(for: .tag("alpha")) == 2)
+        #expect(catalog.count(for: .untagged) == 2)
+        #expect(catalog.shortcuts(for: .all) == [.all, .tag("Alpha"), .tag("Beta")])
+        #expect(catalog.shortcuts(for: .tag("Gamma")) == [.all, .tag("Alpha"), .tag("Gamma")])
+        #expect(catalog.shortcuts(for: .untagged) == [.all, .tag("Alpha"), .untagged])
+        #expect(catalog.shortcuts(for: .tag("Removed")) == [.all, .tag("Alpha"), .tag("Removed")])
+        #expect(catalog.count(for: .tag("Removed")) == 0)
+        #expect(catalog.options(for: .tag("Removed")).contains(.tag("Removed")))
+    }
+
+    @Test func tagAndKeywordMustMatchTheSameMeeting() {
+        var renamed = record("Launch checklist", ["Project A", "Follow up"])
+        renamed.calendarTitle = "Release readiness"
+        renamed.lines = [TranscriptLine(id: "a", t: 1, speaker: "them", src: "Address the delay", dst: "处理延期", srcLang: "en", dstLang: "zh")]
+        let records = [record("Release readiness", nil), renamed, record("Other", ["Project B"])]
+        let filter = MeetingTagFilter.tag("ＰＲＯＪＥＣＴ　Ａ")
+        for query in ["launch", "readiness", "delay", "延期"] {
+            #expect(filter.meetings(in: records, query: query).map(\.id) == [renamed.id])
+        }
+        #expect(MeetingTagFilter.untagged.meetings(in: records, query: "").map(\.id) == ["Release readiness"])
+        #expect(MeetingTagFilter.tag("Project B").meetings(in: records, query: "delay").isEmpty)
+        #expect(MeetingTagFilter.all.meetings(in: records, query: "").map(\.id) == records.map(\.id))
+    }
+
     @Test func tagsSurviveReloadAndRecordEdits() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
