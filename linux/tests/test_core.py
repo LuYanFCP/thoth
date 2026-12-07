@@ -237,6 +237,22 @@ class Records(Base):
         self.assertIsNone(s.notes.topics[0].point_time(1))
         self.assertEqual(MAC, s.write())
 
+    def test_renaming_a_mac_record_preserves_its_tags(self):
+        record = jsonfmt.parse(MAC)
+        record["tags"] = ["Project A", "待跟进"]
+        folder = os.path.join(Paths.sessions(), record["id"])
+        os.makedirs(folder)
+        path = os.path.join(folder, "session.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(jsonfmt.write(record))
+        store = SessionStore()
+        store.rename(record["id"], "New name")
+        store.flush()
+        with open(path, encoding="utf-8") as f:
+            updated = jsonfmt.parse(f.read())
+        self.assertEqual("New name", updated["title"])
+        self.assertEqual(record["tags"], updated["tags"])
+
     def test_keeps_the_macs_voiceprint_matches(self):
         ref = '{\n    "1" : {\n      "id" : "6F9619FF-8B86-D011-B42D-00C04FC964FF",\n      "name" : "Emma",\n      "similarity" : 0.75\n    }\n  }'
         text = MAC[:-2] + ',\n  "voiceProfiles" : ' + ref + ',\n  "voiceSuggestions" : ' + ref + '\n}'
