@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "Thoth · 把纪要写进 Obsidian，按需展开一条",
-  "activePage": "actions",
+  "activePage": "verify",
   "pages": [
     {
       "id": "try",
@@ -18,6 +18,10 @@
     {
       "id": "form",
       "name": "细节如何呈现"
+    },
+    {
+      "id": "verify",
+      "name": "Mac 开发版实测"
     }
   ],
   "boards": {
@@ -80,6 +84,76 @@
       "h": 682,
       "title": "预览后替换这一条",
       "interactive": true
+    },
+    "sync-design": {
+      "page": "verify",
+      "x": 0,
+      "y": 0,
+      "w": 920,
+      "h": 682,
+      "title": "逐场关联 · 交互设计",
+      "file": "pages/chosen.html",
+      "interactive": true
+    },
+    "sync-real": {
+      "page": "verify",
+      "x": 1040,
+      "y": 0,
+      "w": 850,
+      "h": 547,
+      "title": "第一次同步 · 预览选中的文件和会议片段",
+      "type": "image",
+      "src": "pages/verify/sync-preview.png"
+    },
+    "sync-review": {
+      "page": "verify",
+      "x": 2010,
+      "y": 0,
+      "w": 850,
+      "h": 547,
+      "title": "笔记里手改过 · 对照两版后再更新",
+      "type": "image",
+      "src": "pages/verify/sync-conflict.png"
+    },
+    "command-design": {
+      "page": "verify",
+      "x": 0,
+      "y": 1000,
+      "w": 920,
+      "h": 682,
+      "title": "条目右键菜单 · 交互设计",
+      "file": "pages/commands.html",
+      "interactive": true
+    },
+    "command-movie": {
+      "page": "verify",
+      "x": 1040,
+      "y": 1000,
+      "w": 850,
+      "h": 546,
+      "title": "12 秒操作回放 · 右键运行「检查回滚条件」并采用细节",
+      "type": "video",
+      "src": "pages/verify/expand-item.mp4"
+    },
+    "command-cite": {
+      "page": "verify",
+      "x": 2010,
+      "y": 1000,
+      "w": 850,
+      "h": 547,
+      "title": "06:47 · 点开回滚条件的双语原话",
+      "type": "image",
+      "src": "pages/verify/bilingual-source.png"
+    },
+    "command-en": {
+      "page": "verify",
+      "x": 2980,
+      "y": 1000,
+      "w": 850,
+      "h": 547,
+      "title": "英文开发版 · 提示词、来源和采用按钮",
+      "type": "image",
+      "src": "pages/verify/english-preview.png"
     }
   },
   "groups": {
@@ -100,10 +174,29 @@
       ],
       "choose": true,
       "recommend": "expand"
+    },
+    "check-write": {
+      "title": "将一场会议写进项目笔记",
+      "boards": [
+        "sync-design",
+        "sync-real",
+        "sync-review"
+      ],
+      "verify": true
+    },
+    "check-detail": {
+      "title": "从一条结论追问回滚条件",
+      "boards": [
+        "command-design",
+        "command-movie",
+        "command-cite",
+        "command-en"
+      ],
+      "verify": true
     }
   },
   "focus": {
-    "target": "commands",
-    "at": "2026-12-08T03:43:49Z"
+    "target": "command-movie",
+    "at": "2026-12-08T07:06:41Z"
   }
 }
