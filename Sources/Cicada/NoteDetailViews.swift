@@ -249,7 +249,7 @@ private struct NoteRefinementSheet: View {
                             ForEach(Array(candidates.enumerated()), id: \.offset) { _, detail in
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(verbatim: detail.text).textSelection(.enabled)
-                                    Button(TranscriptExport.clock(detail.time) + " · " + detail.quote) {
+                                    Button(TranscriptExport.clock(detail.time) + " · " + L("逐字稿原话")) {
                                         selectedLine = selectedLine == detail.lineID ? nil : detail.lineID
                                     }.buttonStyle(.link)
                                     if selectedLine == detail.lineID, let line = session?.lines.first(where: { $0.id == detail.lineID }) {
