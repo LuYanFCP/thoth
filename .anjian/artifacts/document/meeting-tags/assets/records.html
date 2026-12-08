@@ -1,0 +1,506 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thoth 会议标签交互稿</title>
+<style>
+  :root { color-scheme: light; --ink: #15171c; --sub: #5a5f6b; --line: #e1e3e8; --muted: #f3f4f6; --navy: #1b2c4b; --gold: #8f5d10; --accent: #c98b2b; font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; color: var(--ink); }
+  * { box-sizing: border-box; }
+  body, h1, h2, h3, p, ul, ol { margin: 0; }
+  body { padding: 2px; }
+  [hidden] { display: none !important; }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; background: transparent; border: 0; }
+  button, input, select { border-radius: 6px; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .window { overflow: hidden; border: 1px solid #d9dce2; border-radius: 13px; background: #fff; }
+  .chrome { display: flex; align-items: center; justify-content: space-between; min-height: 38px; padding: 0 16px; border-bottom: 1px solid var(--line); color: var(--sub); background: #fbfbfc; font-size: 12px; }
+  .chrome strong { color: var(--navy); font-size: 13px; letter-spacing: -.025em; }
+  .chrome .left { display: flex; align-items: center; gap: 12px; }
+  .lights { display: flex; gap: 4px; }
+  .lights i { width: 8px; height: 8px; border-radius: 50%; background: #d79a88; }
+  .lights i:nth-child(2) { background: #dfbd75; }
+  .lights i:nth-child(3) { background: #8fb39d; }
+  .workspace { display: grid; grid-template-columns: clamp(194px, 32%, 230px) minmax(0, 1fr); min-height: 400px; }
+  .sidebar { min-width: 0; background: #f7f8fa; border-right: 1px solid var(--line); padding: 17px 11px; }
+  .field-label { display: block; font-size: 12px; font-weight: 600; color: var(--sub); margin-bottom: 4px; }
+  .search-line { display: flex; align-items: center; gap: 5px; padding: 3px 4px 6px; }
+  .search { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; color: var(--sub); }
+  .search-mark { position: relative; flex: 0 0 11px; height: 11px; margin: 0 2px; border: 1.4px solid currentColor; border-radius: 50%; }
+  .search-mark::after { content: ""; position: absolute; width: 5px; height: 1.4px; background: currentColor; top: 9px; left: 8px; transform: rotate(45deg); }
+  .search input { width: 100%; min-width: 0; border: 0; background: transparent; font-size: 13px; }
+  #result-count { flex: none; color: var(--sub); font-size: 11px; font-variant-numeric: tabular-nums; }
+  .filter-tools { position: relative; }
+  .filter-strip { display: flex; align-items: stretch; min-height: 33px; gap: 2px; border-bottom: 1px solid var(--line); }
+  .quick-filters { display: flex; flex: 1; min-width: 0; gap: 1px; }
+  .quick-tag { display: inline-flex; align-items: center; gap: 3px; min-width: 0; max-width: 120px; position: relative; padding: 3px 5px; color: var(--sub); font-size: 12px; line-height: 1.25; }
+  .quick-tag span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-tag:first-child { flex-shrink: 0; }
+  .quick-tag:hover, .more:hover, .more[aria-expanded=true] { background: #eceef1; }
+  .quick-tag[aria-pressed=true] { color: var(--ink); font-weight: 650; }
+  .quick-tag[aria-pressed=true]::after { content: ""; position: absolute; inset: auto 4px -1px; height: 2px; border-radius: 2px; background: var(--accent); }
+  .unfilter { font-size: 11px; font-weight: 500; color: var(--gold); }
+  .more { align-self: center; display: grid; place-items: center; height: 25px; width: 23px; padding: 0; flex: none; color: var(--sub); font-size: 19px; line-height: 1; }
+  .filter-menu { position: absolute; z-index: 3; top: calc(100% + 4px); left: 0; width: min(232px, calc(100vw - 44px)); padding: 6px; background: white; border: 1px solid #d8dce2; border-radius: 10px; box-shadow: 0 6px 20px #18253824; }
+  #find-filter { width: 100%; min-width: 0; margin: 0 0 4px; padding: 6px 8px; border: 0; background: var(--muted); font-size: 13px; }
+  #filter-options { max-height: 132px; overflow: auto; }
+  .filter-option { display: flex; align-items: center; gap: 7px; width: 100%; min-height: 29px; padding: 4px 6px; text-align: left; font-size: 13px; }
+  .filter-option:hover { background: var(--muted); }
+  .filter-option span:first-child { overflow-wrap: anywhere; }
+  .filter-option[aria-pressed=true] { color: var(--navy); font-weight: 650; }
+  .filter-count { margin-left: auto; color: var(--sub); font-size: 11px; }
+  .menu-empty { padding: 8px; font-size: 12px; color: var(--sub); }
+  .mobile-picker select { display: block; width: 100%; min-width: 0; padding: 6px; border: 1px solid #d1d4db; background: #fff; font-size: 13px; }
+  .group-label { margin: 18px 6px 4px; color: var(--sub); font-size: 11px; font-weight: 600; }
+  .meeting-row { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 6px; text-align: left; padding: 8px; font-size: 13px; color: #454b57; }
+  .meeting-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .meeting-row time { color: var(--sub); font-size: 10px; font-variant-numeric: tabular-nums; }
+  .meeting-row:hover { background: #eeeff2; }
+  .meeting-row[aria-current=true] { background: #fff; font-weight: 650; color: var(--ink); box-shadow: 0 1px 3px #171c2812; }
+  .mobile-picker { display: none; }
+  .detail { min-width: 0; padding: clamp(18px, 4vw, 34px); }
+  .date, .fine { color: var(--sub); font-size: 12px; }
+  h2 { font-size: clamp(23px, 3.6vw, 30px); line-height: 1.28; letter-spacing: -.04em; margin: 4px 0 11px; overflow-wrap: anywhere; }
+  .tags { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+  #assigned { display: contents; }
+  .chip, .edit { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; }
+  .chip { background: #edf1f7; color: #344e76; }
+  .chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chip:hover { background: #dde6f1; }
+  .edit { border: 1px solid #d6bc88; background: #fdf8ee; color: var(--gold); }
+  .edit:hover, .edit[aria-expanded=true] { background: #f5e7cf; }
+  .tabs { display: flex; gap: 19px; border-bottom: 1px solid var(--line); margin: 20px 0 17px; }
+  .tabs button { color: var(--sub); font-size: 13px; padding: 0 1px 7px; border-bottom: 2px solid transparent; border-radius: 0; }
+  .tabs button[aria-pressed=true] { color: var(--ink); font-weight: 650; border-color: var(--navy); }
+  .notes { background: var(--muted); border-radius: 10px; padding: 16px; }
+  .notes h3 { font-size: 12px; color: var(--sub); font-weight: 600; margin-bottom: 10px; }
+  .notes p { display: grid; grid-template-columns: 14px minmax(0,1fr); gap: 7px; line-height: 1.65; }
+  .notes p + p { margin-top: 8px; }
+  .marker { color: var(--gold); font-weight: 650; }
+  .summary { margin-top: 16px; color: #424958; }
+  .transcript { padding: 0; list-style: none; }
+  .transcript li { display: grid; grid-template-columns: 42px 1fr; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .transcript time { color: var(--gold); font-size: 12px; }
+  .translation { color: var(--sub); font-size: 13px; }
+  .editor { margin-top: 10px; padding: 13px; border: 1px solid #d4c09b; border-radius: 10px; background: #fffdf9; }
+  .editor-head, .editor-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .editor-head label { font-weight: 650; font-size: 13px; }
+  #tag-name { width: 100%; background: #fff; border: 1px solid #bfc3cb; margin: 8px 0 5px; padding: 6px 8px; }
+  #choices { max-height: 142px; overflow-y: auto; }
+  .option, .create { width: 100%; text-align: left; display: flex; align-items: center; gap: 8px; padding: 5px 4px; overflow-wrap: anywhere; }
+  .option:hover, .create:hover { background: #f4eee2; }
+  .check { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 16px; height: 16px; border: 1px solid #a4a9b3; border-radius: 4px; color: transparent; font-size: 12px; }
+  .option[aria-checked=true] .check { background: var(--navy); border-color: var(--navy); color: white; }
+  .create { color: var(--gold); font-weight: 600; }
+  .editor-actions { justify-content: flex-end; margin-top: 8px; }
+  .secondary, .primary { padding: 5px 13px; font-size: 13px; font-weight: 600; }
+  .secondary { border: 1px solid #d0d3da; background: #fff; }
+  .primary { background: var(--navy); color: #fff; }
+  .empty { padding: 24px 0; }
+  .empty h2 { font-size: 22px; }
+  .empty button { margin-top: 11px; }
+  .preview-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 8px; padding: 0 3px; color: var(--sub); font-size: 12px; }
+  #reset { white-space: nowrap; color: var(--sub); font-size: 12px; padding: 3px 5px; }
+  #reset:hover { background: var(--muted); color: var(--ink); }
+  .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  @media (max-width: 590px) {
+    .workspace { display: flex; flex-direction: column; min-height: 0; }
+    .sidebar { padding: 10px 14px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .quick-filters { gap: 6px; }
+    .mobile-picker { display: flex; gap: 8px; align-items: center; margin-top: 7px; }
+    .mobile-picker label { white-space: nowrap; margin: 0; }
+    #meeting-list { display: none; }
+    .detail { padding: 16px; }
+    .tabs { margin: 14px 0; }
+  }
+</style>
+</head>
+<body>
+<div class="window">
+  <div class="chrome"><span class="left"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><strong>Thoth</strong></span><span>会议记录</span></div>
+  <div class="workspace">
+    <aside class="sidebar" aria-label="会议列表">
+      <div class="search-line">
+        <label class="search"><span class="search-mark" aria-hidden="true"></span><input id="search" type="search" placeholder="搜索会议" aria-label="搜索会议"></label>
+        <output id="result-count" aria-label="符合条件的会议数"></output>
+      </div>
+      <div class="filter-tools" id="filter-tools">
+        <div class="filter-strip" role="group" aria-label="按标签筛选">
+          <div class="quick-filters" id="quick-filters"></div>
+          <button type="button" id="more-filters" class="more" aria-label="更多标签" title="更多标签" aria-haspopup="dialog" aria-controls="filter-menu" aria-expanded="false">⋯</button>
+        </div>
+        <section class="filter-menu" id="filter-menu" role="dialog" aria-label="选择标签筛选" hidden>
+          <input id="find-filter" type="search" placeholder="查找标签" aria-label="查找筛选标签" autocomplete="off">
+          <div id="filter-options"></div>
+        </section>
+      </div>
+      <div id="meeting-list"></div>
+      <div class="mobile-picker"><label for="meeting-picker" class="field-label">当前会议</label><select id="meeting-picker"></select></div>
+    </aside>
+    <main class="detail">
+      <article id="record">
+        <p class="date" id="metadata"></p>
+        <h2 id="meeting-title" tabindex="-1">产品周会</h2>
+        <div class="tags"><div id="assigned"></div><button type="button" id="edit-tags" class="edit" aria-expanded="false" aria-controls="editor"><span aria-hidden="true">＋</span> 编辑标签</button></div>
+        <section class="editor" id="editor" aria-label="编辑本场会议的标签" hidden>
+          <div class="editor-head"><label for="tag-name">本场会议的标签</label><span class="fine" id="draft-count"></span></div>
+          <input id="tag-name" placeholder="查找或新建标签" autocomplete="off">
+          <div id="choices" role="group" aria-label="可选标签"></div>
+          <button type="button" id="create-tag" class="create" hidden></button>
+          <div class="editor-actions"><button type="button" id="cancel" class="secondary">取消</button><button type="button" id="save" class="primary">完成</button></div>
+        </section>
+        <div class="tabs" role="group" aria-label="记录内容"><button id="open-notes" aria-pressed="true">纪要</button><button id="open-lines" aria-pressed="false">文字记录</button></div>
+        <section id="notes">
+          <div class="notes"><h3>结论和待办</h3><p><span class="marker" aria-hidden="true">1</span><span id="decision"></span></p><p><span class="marker" aria-hidden="true">○</span><span id="todo"></span></p></div>
+          <p class="summary" id="summary"></p>
+        </section>
+        <ol class="transcript" id="lines" hidden></ol>
+      </article>
+      <section class="empty" id="empty" hidden><h2>没有符合条件的会议</h2><p class="fine" id="empty-hint"></p><button id="clear" class="secondary">查看全部会议</button></section>
+    </main>
+  </div>
+</div>
+<footer class="preview-footer"><span id="message" role="status">虚构会议，可自由修改标签。</span><button type="button" id="reset">重置示例</button></footer>
+<input type="hidden" id="preview-state">
+<script>
+"use strict";
+const samples = [
+  {id:"weekly", group:"今天", time:"10:05", date:"12 月 7 日 10:05", duration:28, title:"产品周会", calendar:"产品周会", tags:["北斗项目"],
+   summary:"先让一小组用户试用新版搜索，再根据反馈决定开放范围。", decision:"首批开放 20 个试用名额。", todo:"小林周五前汇总试用反馈。",
+   lines:[["00:12","Let's invite twenty people first.","先邀请二十位用户。"],["00:48","I'll collect their feedback by Friday.","我会在周五前整理他们的反馈。"]]},
+  {id:"handoff", group:"今天", time:"09:00", date:"12 月 7 日 09:00", duration:18, title:"客服交接", calendar:"客服早会", tags:[],
+   summary:"周末工单已交给当班同事。", decision:"登录问题统一转给值班工程师。", todo:"阿宁补充工单的复现时间。",
+   lines:[["00:20","Send login issues to the on-call engineer.","登录问题转给值班工程师。"]]},
+  {id:"launch", group:"12 月", time:"12/4", date:"12 月 4 日 14:00", duration:35, title:"上线前检查", calendar:"发布准备会", tags:["北斗项目","待跟进"],
+   summary:"发布前再走一遍回退流程。", decision:"先对内部用户开放。", todo:"小周确认回退演练的时间。",
+   lines:[["01:10","Let's check the rollback plan.","再确认一下回退方案。"]]},
+  {id:"research", group:"12 月", time:"12/3", date:"12 月 3 日 15:30", duration:22, title:"搜索体验访谈", calendar:"用户访谈", tags:["用户研究"],
+   summary:"受访者希望结果能提示会议日期。", decision:"下一轮测试按日期查找。", todo:"小陈准备两个不同日期的会议样本。",
+   lines:[["02:10","I remember the date more often than the title.","比起标题，我更容易记住日期。"]]}
+];
+const $ = id => document.getElementById(id);
+const cleanName = text => text.normalize("NFKC").trim().replace(/\s+/gu, " ");
+const keyOf = text => cleanName(text).toLowerCase();
+const tagValue = key => "tag:" + key;
+const freshRecords = () => samples.map(record => ({...record, tags:[...record.tags]}));
+let records = freshRecords();
+let selected = "weekly";
+let filter = "all";
+let filterName = "";
+let content = "notes";
+let draft = null;
+
+function node(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+function current() { return records.find(record => record.id === selected); }
+function catalog() {
+  const tags = new Map();
+  for (const record of records) for (const label of record.tags) {
+    const key = keyOf(label);
+    if (!tags.has(key)) tags.set(key, {label, count:0});
+    tags.get(key).count++;
+  }
+  return tags;
+}
+function results() {
+  const query = keyOf($("search").value);
+  return records.filter(record => {
+    if (filter === "empty" && record.tags.length) return false;
+    if (filter.startsWith("tag:") && !record.tags.some(tag => tagValue(keyOf(tag)) === filter)) return false;
+    return !query || [record.title, record.calendar, ...record.lines.flatMap(line => line.slice(1))]
+      .some(text => keyOf(text).includes(query));
+  });
+}
+function filterOptions() {
+  const options = [...catalog()].map(([key, item]) => ({...item, value:tagValue(key)}));
+  options.sort((a,b) => b.count - a.count);
+  if (filter.startsWith("tag:") && !options.some(item => item.value === filter)) {
+    options.push({value:filter, label:filterName, count:0});
+  }
+  options.push({value:"empty", label:"未标记", count:records.filter(record => !record.tags.length).length});
+  return options;
+}
+function focusFilter() {
+  $("quick-filters").querySelector('[aria-pressed="true"]')?.focus({preventScroll:true});
+}
+function closeFilters(restoreFocus = false) {
+  $("filter-menu").hidden = true;
+  $("more-filters").setAttribute("aria-expanded", "false");
+  if (restoreFocus) $("more-filters").focus({preventScroll:true});
+}
+function renderMenu() {
+  const query = keyOf($("find-filter").value);
+  const items = filterOptions().filter(item => keyOf(item.label).includes(query));
+  $("filter-options").replaceChildren(...items.map(item => {
+    const button = node("button", "", "filter-option");
+    button.dataset.value = item.value;
+    button.setAttribute("aria-pressed", String(item.value === filter));
+    button.setAttribute("aria-label", item.label + "，" + item.count + " 场会议");
+    button.append(node("span", item.label), node("span", String(item.count), "filter-count"));
+    if (item.value === filter) button.append(node("span", "✓", "marker"));
+    button.onclick = () => { setFilter(item.value,item.label); focusFilter(); };
+    return button;
+  }));
+  if (!items.length) $("filter-options").append(node("p", "没有这个标签", "menu-empty"));
+}
+function renderFilters() {
+  const options = filterOptions();
+  const shortcuts = options.filter(item => item.value !== "empty" && item.count > 0).slice(0,2);
+  const active = options.find(item => item.value === filter);
+  if (active && !shortcuts.some(item => item.value === filter)) {
+    shortcuts.splice(1,1,active);
+  }
+  const items = [{value:"all", label:"全部"}, ...shortcuts];
+  $("quick-filters").replaceChildren(...items.map(item => {
+    const chosen = item.value === filter;
+    const clears = chosen && item.value !== "all";
+    const button = node("button", "", "quick-tag");
+    button.dataset.value = item.value;
+    button.setAttribute("aria-pressed", String(chosen));
+    button.title = clears ? "清除「" + item.label + "」筛选" : item.label;
+    button.setAttribute("aria-label", button.title);
+    button.append(node("span", item.label));
+    if (clears) {
+      const cross = node("span", "×", "unfilter");
+      cross.setAttribute("aria-hidden","true");
+      button.append(cross);
+    }
+    button.onclick = () => { setFilter(clears ? "all" : item.value, item.label); focusFilter(); };
+    return button;
+  }));
+  if (!$("filter-menu").hidden) renderMenu();
+}
+function chooseRecord(id) {
+  closeEditor();
+  selected = id;
+  content = "notes";
+  render();
+  $("meeting-title").focus({preventScroll:true});
+}
+function renderList(visible) {
+  let group = "";
+  $("meeting-list").replaceChildren();
+  for (const record of visible) {
+    if (record.group !== group) {
+      group = record.group;
+      $("meeting-list").append(node("p", group, "group-label"));
+    }
+    const row = node("button", "", "meeting-row");
+    row.setAttribute("aria-current", String(record.id === selected));
+    row.append(node("span", record.title), node("time", record.time));
+    row.onclick = () => chooseRecord(record.id);
+    $("meeting-list").append(row);
+  }
+  const options = visible.map(record => new Option(record.title, record.id));
+  $("meeting-picker").replaceChildren(...(options.length ? options : [new Option("没有匹配的会议", "")]));
+  $("meeting-picker").disabled = !visible.length;
+  $("meeting-picker").value = selected || "";
+}
+function setFilter(value, label = "") {
+  closeFilters();
+  closeEditor();
+  filter = value;
+  filterName = label;
+  render();
+  $("message").textContent = "当前列表有 " + results().length + " 场会议。";
+}
+function renderContents(record) {
+  const notes = content === "notes";
+  $("open-notes").setAttribute("aria-pressed", String(notes));
+  $("open-lines").setAttribute("aria-pressed", String(!notes));
+  $("open-lines").textContent = "文字记录 " + record.lines.length;
+  $("notes").hidden = !notes;
+  $("lines").hidden = notes;
+  for (const field of ["summary", "decision", "todo"]) $(field).textContent = record[field];
+  $("lines").replaceChildren(...record.lines.map(([time, src, dst]) => {
+    const row = node("li", "");
+    const lines = node("div", "");
+    lines.append(node("p", src), node("p", dst, "translation"));
+    row.append(node("time", time), lines);
+    return row;
+  }));
+}
+function render() {
+  const visible = results();
+  if (!visible.some(record => record.id === selected)) {
+    selected = visible[0]?.id ?? null;
+    content = "notes";
+  }
+  renderFilters();
+  renderList(visible);
+  $("result-count").textContent = visible.length + " 场";
+  const record = current();
+  $("record").hidden = !record;
+  $("empty").hidden = Boolean(record);
+  if (!record) {
+    $("empty-hint").textContent = $("search").value.trim() ? "试试另一个关键词，或清除搜索和标签筛选。" :
+      filter === "empty" ? "每场会议都已经有标签了。" : "暂时没有使用这个标签的会议。";
+    return;
+  }
+  $("meeting-title").textContent = record.title;
+  $("metadata").textContent = record.date + " · " + record.duration + " 分钟";
+  $("assigned").replaceChildren(...record.tags.map(tag => {
+    const chip = node("button", "", "chip");
+    chip.append(node("span", tag));
+    chip.setAttribute("aria-label", "只看标有「" + tag + "」的会议");
+    chip.onclick = () => { setFilter(tagValue(keyOf(tag)), tag); focusFilter(); };
+    return chip;
+  }));
+  renderContents(record);
+}
+function closeEditor() {
+  draft = null;
+  $("editor").hidden = true;
+  $("edit-tags").setAttribute("aria-expanded", "false");
+}
+function renderChoices(focusKey) {
+  const names = new Map([...catalog()].map(([k,v]) => [k,v.label]));
+  for (const [k,v] of draft) names.set(k,v);
+  const input = cleanName($("tag-name").value);
+  const query = keyOf(input);
+  const choices = [];
+  let focused;
+  for (const [key, label] of names) {
+    if (query && !key.includes(query)) continue;
+    const button = node("button", "", "option");
+    button.setAttribute("role", "checkbox");
+    button.setAttribute("aria-checked", String(draft.has(key)));
+    const check = node("span", "✓", "check");
+    check.setAttribute("aria-hidden", "true");
+    button.append(check, node("span", label));
+    button.onclick = () => {
+      if (draft.has(key)) draft.delete(key); else draft.set(key,label);
+      renderChoices(key);
+    };
+    if (focusKey === key) focused = button;
+    choices.push(button);
+  }
+  $("choices").replaceChildren(...choices);
+  $("draft-count").textContent = "已选 " + draft.size + " 个";
+  $("create-tag").hidden = !query || names.has(query);
+  $("create-tag").textContent = "＋ 创建「" + input + "」";
+  if (focusKey) (focused || $("tag-name")).focus({preventScroll:true});
+}
+function openEditor() {
+  showEditor(current().tags);
+  $("tag-name").value = "";
+  renderChoices();
+  $("tag-name").focus({preventScroll:true});
+}
+function showEditor(labels) {
+  draft = new Map(labels.map(tag => [keyOf(tag), tag]));
+  $("editor").hidden = false;
+  $("edit-tags").setAttribute("aria-expanded","true");
+}
+function addTypedTag() {
+  const label = cleanName($("tag-name").value);
+  if (!label) return;
+  const key = keyOf(label);
+  draft.set(key, catalog().get(key)?.label || draft.get(key) || label);
+  $("tag-name").value = "";
+  renderChoices();
+  $("tag-name").focus({preventScroll:true});
+}
+function discard() {
+  closeEditor();
+  $("edit-tags").focus({preventScroll:true});
+}
+$("edit-tags").onclick = () => draft ? discard() : openEditor();
+$("cancel").onclick = discard;
+$("save").onclick = () => {
+  const record = current();
+  record.tags = [...draft.values()];
+  closeEditor();
+  render();
+  $("message").textContent = "已更新「" + record.title + "」的标签。";
+  if (selected === record.id) $("edit-tags").focus({preventScroll:true}); else focusFilter();
+};
+$("tag-name").oninput = () => { if (draft) renderChoices(); };
+$("tag-name").onkeydown = event => {
+  if (event.key === "Enter" && !event.isComposing) { event.preventDefault(); addTypedTag(); }
+};
+$("editor").onkeydown = event => { if (event.key === "Escape" && !event.isComposing) { event.preventDefault(); discard(); } };
+$("create-tag").onclick = addTypedTag;
+$("more-filters").onclick = () => {
+  if (!$("filter-menu").hidden) { closeFilters(true); return; }
+  $("filter-menu").hidden = false;
+  $("more-filters").setAttribute("aria-expanded", "true");
+  $("find-filter").value = "";
+  renderMenu();
+  $("find-filter").focus({preventScroll:true});
+};
+$("find-filter").oninput = renderMenu;
+$("filter-tools").onkeydown = event => {
+  if ($("filter-menu").hidden || event.isComposing) return;
+  if (event.key === "Escape") { event.preventDefault(); closeFilters(true); return; }
+  const options = [...$("filter-options").querySelectorAll("button")];
+  if (!options.length) return;
+  if (event.key === "Enter" && event.target === $("find-filter")) {
+    event.preventDefault(); options[0].click(); return;
+  }
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const index = options.indexOf(event.target);
+    const next = event.key === "ArrowDown" ? (index + 1) % options.length :
+      (index <= 0 ? options.length - 1 : index - 1);
+    options[next].focus();
+  }
+};
+document.addEventListener("pointerdown", event => {
+  if (!$("filter-menu").hidden && !$("filter-tools").contains(event.target)) closeFilters();
+});
+$("filter-tools").onfocusout = event => {
+  if (event.relatedTarget && !$("filter-tools").contains(event.relatedTarget)) closeFilters();
+};
+$("search").oninput = () => { closeEditor(); render(); };
+$("meeting-picker").onchange = event => chooseRecord(event.target.value);
+$("open-notes").onclick = () => { content = "notes"; renderContents(current()); };
+$("open-lines").onclick = () => { content = "lines"; renderContents(current()); };
+$("clear").onclick = () => { $("search").value = ""; setFilter("all"); focusFilter(); };
+$("reset").onclick = () => {
+  records = freshRecords();
+  selected = "weekly";
+  content = "notes";
+  $("search").value = "";
+  setFilter("all");
+  $("message").textContent = "示例会议已还原。";
+};
+function rememberPreview() {
+  const tags = Object.fromEntries(records.map(record => [record.id, record.tags]));
+  $("preview-state").value = JSON.stringify({tags, selected, filter, filterName, content,
+    editing:draft ? [...draft.values()] : null, menuOpen:!$("filter-menu").hidden});
+}
+$("preview-state").oninput = event => {
+  let saved;
+  try { saved = JSON.parse(event.target.value); } catch { return; }
+  if (!saved?.tags || typeof saved.filter !== "string" || typeof saved.filterName !== "string") return;
+  const isLabels = values => Array.isArray(values) && values.every(tag => typeof tag === "string");
+  records = freshRecords();
+  for (const record of records) if (isLabels(saved.tags[record.id])) record.tags = saved.tags[record.id];
+  selected = saved.selected;
+  filter = saved.filter;
+  filterName = saved.filterName;
+  content = saved.content === "lines" ? "lines" : "notes";
+  closeEditor();
+  closeFilters();
+  render();
+  if (current() && isLabels(saved.editing)) { showEditor(saved.editing); renderChoices(); }
+  if (saved.menuOpen) {
+    $("filter-menu").hidden = false;
+    $("more-filters").setAttribute("aria-expanded","true");
+    renderMenu();
+  }
+};
+for (const type of ["click", "input", "change", "keydown"]) {
+  document.addEventListener(type, event => { if (event.target !== $("preview-state")) rememberPreview(); });
+}
+render();
+rememberPreview();
+</script>
+</body>
+</html>

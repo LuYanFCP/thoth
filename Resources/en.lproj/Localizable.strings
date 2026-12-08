@@ -539,6 +539,22 @@
 "%@，对方能听到译文" = "%@: they hear the translation";
 "其他麦克风" = "Another mic";
 
+/* MeetingTagViews */
+"全部" = "All";
+"未标记" = "Untagged";
+"更多标签" = "More tags";
+"没有匹配的标签" = "No matching tags";
+"查找标签" = "Find a tag";
+"只看标有「%@」的会议" = "Show meetings tagged “%@”";
+"编辑标签" = "Edit tags";
+"查找或创建标签" = "Find or create a tag";
+"创建「%@」" = "Create “%@”";
+"已选 %lld 个" = "%lld selected";
+"1 场" = "1 meeting";
+"%lld 场" = "%lld meetings";
+"没有符合条件的会议" = "No matching meetings";
+"清除筛选" = "Clear filters";
+
 /* Notes */
 "未识别" = "Unidentified";
 "说话人 %lld" = "Speaker %lld";

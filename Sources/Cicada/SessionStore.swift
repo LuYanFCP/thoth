@@ -40,6 +40,7 @@ struct Session: Codable, Identifiable, Equatable {
     var fromRecording: Bool { sourceFile == nil && sourcePath != nil }
     var room: Bool? = nil
     var calendarTitle: String? = nil
+    var tags: [String]? = nil
 
     var duration: TimeInterval { (endedAt ?? Date()).timeIntervalSince(startedAt) }
 
@@ -422,6 +423,15 @@ final class SessionStore: ObservableObject {
     }
 
     // MARK: Editing
+
+    func setTags(_ names: [String], for id: String) {
+        guard let i = index(id) else { return }
+        let labels = MeetingTags.unique(names, existing: sessions.flatMap { $0.tags ?? [] })
+        let tags = labels.isEmpty ? nil : labels
+        guard sessions[i].tags != tags else { return }
+        sessions[i].tags = tags
+        saveNow(id)
+    }
 
     func rename(_ id: String, to title: String) {
         guard let i = index(id) else { return }

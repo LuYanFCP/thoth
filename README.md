@@ -88,6 +88,8 @@ After a meeting, you can generate notes retroactively, click the summary, a conc
 
 On Mac, turn on **Settings › General › Use calendar meeting titles** and allow calendar access. When a recording starts during a single timed event, Thoth saves its calendar title. Search that title in meeting records or through MCP, even after renaming the record. This includes Outlook and Teams meetings that appear in Apple Calendar, such as those synced from an Exchange account. If two events overlap, Thoth keeps the usual record title.
 
+On Mac, click **Edit tags** below a meeting title to assign several tags, such as **Project A** and **Follow up**. Click a tag beneath the search box to filter, then enter a meeting name or a phrase from the transcript to narrow the list. The **…** menu includes all tags and **Untagged**.
+
 On Mac and Linux, open **Settings › General › Meeting MCP › Copy MCP config** and paste the configuration into your agent’s local MCP settings. If it asks for a command and arguments separately, use the copied command and the argument `--mcp`. You can then ask “What did we decide in the launch review, and who owns the follow-ups?” The agent can search saved meetings and read notes and bilingual transcripts even when Thoth is closed. Connecting a client gives it read access to all meetings saved in that edition of Thoth.
 
 <p align="center">

@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "title": "Thoth · 会议标签",
+  "activePage": "verify",
+  "pages": [
+    {
+      "id": "verify",
+      "name": "Mac 开发版实测"
+    }
+  ],
+  "groups": {
+    "edit-search": {
+      "title": "给一场会加两个标签，再按日历会名找回来",
+      "boards": [
+        "demo",
+        "editor"
+      ],
+      "verify": true
+    },
+    "filter": {
+      "title": "更多标签和未标记会议",
+      "boards": [
+        "menu",
+        "empty"
+      ],
+      "verify": true
+    }
+  },
+  "boards": {
+    "demo": {
+      "type": "video",
+      "src": "pages/verify/tag-and-search.mp4",
+      "page": "verify",
+      "x": 0,
+      "y": 0,
+      "w": 780,
+      "h": 501,
+      "title": "11 秒 · 给产品周会加标签，再找回发布准备会"
+    },
+    "editor": {
+      "type": "image",
+      "src": "pages/verify/edit.png",
+      "page": "verify",
+      "x": 850,
+      "y": 0,
+      "w": 780,
+      "h": 501,
+      "title": "在纪要里勾选第三个标签，切到逐字稿仍可继续编辑"
+    },
+    "menu": {
+      "type": "image",
+      "src": "pages/verify/all-tags-en.png",
+      "page": "verify",
+      "x": 0,
+      "y": 825,
+      "w": 780,
+      "h": 501,
+      "title": "英文窗口 · 标签和会议数量"
+    },
+    "empty": {
+      "type": "image",
+      "src": "pages/verify/untagged-empty.png",
+      "page": "verify",
+      "x": 850,
+      "y": 825,
+      "w": 780,
+      "h": 501,
+      "title": "最后一场未标记会议归类后"
+    }
+  },
+  "notes": {
+    "source": {
+      "kind": "sticky",
+      "page": "verify",
+      "x": 1730,
+      "y": 5,
+      "w": 285,
+      "text": "录屏和截图使用虚构会议。对照交互设计稿\nhttps://china-nim-sae-luyan-dev.nvidia.com:7892/document/5YiuqLlYBrD6SuS3HW8xF",
+      "color": "#f7ebcf"
+    },
+    "rules": {
+      "kind": "sticky",
+      "page": "verify",
+      "x": 1730,
+      "y": 825,
+      "w": 285,
+      "text": "「未标记」可以用来逐场整理旧会。给最后一场补上标签后，结果变为 0 场，点「清除筛选」回到全部。\n设计稿\nhttps://china-nim-sae-luyan-dev.nvidia.com:7892/document/5YiuqLlYBrD6SuS3HW8xF",
+      "color": "#f7ebcf"
+    }
+  },
+  "focus": {
+    "target": "edit-search",
+    "at": "2026-12-07T15:11:18Z"
+  }
+}
