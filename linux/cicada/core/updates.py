@@ -18,7 +18,7 @@ import urllib.request
 from . import jsonfmt, proxy
 from .support import Log, Paths
 
-FEED = "https://api.github.com/repos/wquguru/cicada/releases?per_page=20"
+FEED = "https://api.github.com/repos/LuYanFCP/thoth/releases?per_page=20"
 EVERY = 4 * 60 * 60
 STALE = 60 * 60
 USER_AGENT = "Thoth-Linux"
@@ -43,8 +43,12 @@ class Failure(Exception):
         self.key, self.args = key, args
 
 
+def custom_feed() -> str | None:
+    return os.environ.get("THOTH_UPDATE_FEED") or os.environ.get("CICADA_UPDATE_FEED")
+
+
 def feed() -> str:
-    return os.environ.get("CICADA_UPDATE_FEED") or FEED
+    return custom_feed() or FEED
 
 
 def is_newer(a: str, than: str) -> bool:
@@ -290,6 +294,10 @@ def take_result() -> tuple | None:
     except OSError:
         return None
     return (parts[0], parts[1]) if len(parts) == 2 and parts[0] in ("ok", "failed") else None
+
+
+def discard(tree: str) -> None:
+    shutil.rmtree(os.path.dirname(tree), ignore_errors=True)
 
 
 def hand_over(tree: str, version: str, argv: list) -> None:

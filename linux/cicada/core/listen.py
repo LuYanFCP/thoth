@@ -137,6 +137,7 @@ class ListenEngine:
         self.session_id = None
         self.recorder = None
         self._recording = None
+        self.finishing_audio = 0
         self.source_kind = None
         self.problem = None
         self.problem_kind = None
@@ -385,10 +386,20 @@ class ListenEngine:
         s = self.store.get(sid)
         if rec is not None and s is not None:
             until = s.duration if ended_at is not None else None
-            self._pool.submit(rec.finish, until)
+            with self._gate:
+                self.finishing_audio += 1
+            self._pool.submit(self._finish_audio, rec, until)
+        self.notes.finish(background=True)
         Log.d("listen: stopped %s, %d lines" % (sid, self._line_count))
         self._changed()
-        self._pool.submit(self.notes.finish)
+
+    def _finish_audio(self, rec, until) -> None:
+        try:
+            rec.finish(until)
+        finally:
+            with self._gate:
+                self.finishing_audio -= 1
+            self._changed()
 
     @staticmethod
     def _end_lane(lane) -> None:

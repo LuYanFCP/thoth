@@ -245,7 +245,7 @@ class SettingsWindow(Gtk.Window):
             ui.retext(sub, detail or " ")
             ui.classes(sub, "err") if u.failure and u.update else sub.get_style_context().remove_class("err")
             sub.set_selectable(bool(u.failure and u.update and not u.opened))
-        key = (u.update is not None, u.progress is not None, bool(u.failure), u.check == "checking", u.after_meeting)
+        key = (u.update is not None, u.progress is not None, bool(u.failure), u.check == "checking", u.after_meeting, self.app.update_busy)
         if key == getattr(self, "_version_key", None):
             return
         self._version_key = key
@@ -253,7 +253,8 @@ class SettingsWindow(Gtk.Window):
         if u.update is not None and u.progress is None:
             if u.after_meeting:
                 return
-            b = ui.button(L("重试") if u.failure else L("安装并重新打开"), u.install, "outline" if u.failure else "darkbtn")
+            title = L("会后安装") if self.app.update_busy else L("安装并重新打开")
+            b = ui.button(L("重试") if u.failure else title, u.install, "outline" if u.failure else "darkbtn")
         elif u.update is None:
             b = ui.button(L("检查更新"), u.check_now, "outline")
             b.set_sensitive(u.check != "checking")

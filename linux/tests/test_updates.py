@@ -12,6 +12,8 @@ import threading
 import time
 import unittest
 import urllib.error
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -51,6 +53,13 @@ class Versions(unittest.TestCase):
 
 
 class Releases(unittest.TestCase):
+    def test_official_feed_and_development_override(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(updates.feed(), "https://api.github.com/repos/LuYanFCP/thoth/releases?per_page=20")
+            os.environ["CICADA_UPDATE_FEED"] = "file:///legacy"
+            os.environ["THOTH_UPDATE_FEED"] = "file:///local"
+            self.assertEqual(updates.feed(), "file:///local")
+
     def test_a_release_without_the_linux_tarball_is_skipped(self):
         linux = release("v1.1.0", ["Cicada-1.1.0-Linux.tar.gz", "checksums.txt"])
         mac = release("v1.2.0", ["Cicada-1.2.0-macOS-AppleSilicon.zip", "checksums.txt"])
@@ -74,6 +83,38 @@ class Releases(unittest.TestCase):
 
 
 class Schedule(unittest.TestCase):
+    def test_new_meeting_during_download_delays_only_the_selected_version(self):
+        callbacks = []
+        glib = SimpleNamespace(idle_add=lambda fn, *args: callbacks.append(lambda: fn(*args)))
+        with patch.dict(sys.modules, {"gi.repository": SimpleNamespace(Gio=Mock(), GLib=glib)}):
+            from cicada.app import updater
+        app = SimpleNamespace(update_busy=True, changed=Mock(), quit=Mock())
+        manager = updater.Updates(app)
+        first = updates.Update("2.0.0", "", "", "", 0, "")
+        manager.update = first
+        with patch.object(updater, "GLib", glib), patch.object(updates, "install_root", return_value="/fixture"), \
+             patch.object(updates, "prepare", return_value="/fixture/checked") as prepare, \
+             patch.object(updates, "hand_over") as hand_over, patch.object(threading, "Thread") as thread:
+            manager.install()
+            self.assertTrue(manager.after_meeting)
+            manager.install()
+            thread.assert_not_called()
+            app.update_busy = False
+            manager.resume_if_ready()
+            thread.assert_called_once()
+            app.update_busy = True
+            thread.call_args.kwargs["target"]()
+            callbacks.pop(0)()
+            hand_over.assert_not_called()
+            self.assertTrue(manager.after_meeting)
+            manager.update = updates.Update("3.0.0", "", "", "", 0, "")
+            app.update_busy = False
+            manager.resume_if_ready()
+            manager.resume_if_ready()
+            self.assertIs(prepare.call_args.args[0], first)
+            self.assertEqual(hand_over.call_args.args[:2], ("/fixture/checked", "2.0.0"))
+            app.quit.assert_called_once()
+
     def test_due_when_never_checked_or_old_enough(self):
         self.assertTrue(updates.due(None, NOW, updates.EVERY))
         self.assertTrue(updates.due(NOW - 4 * 3600, NOW, updates.EVERY))

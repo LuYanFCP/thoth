@@ -44,6 +44,11 @@ class NotesEngine:
         with self._gate:
             return sid == self._session_id or sid in self._finals
 
+    @property
+    def finishing(self) -> bool:
+        with self._gate:
+            return bool(self._finals)
+
     def _final_over(self, sid: str) -> None:
         with self._gate:
             if sid in self._finals:
@@ -51,6 +56,7 @@ class NotesEngine:
             done = sid not in self._finals
         if done and self.final_done is not None:
             self.final_done(sid)
+        self._changed()
 
     def on_change(self, listener) -> None:
         self._listeners.append(listener)
@@ -89,7 +95,7 @@ class NotesEngine:
             self._ticker.set()
             self._ticker = None
 
-    def finish(self) -> None:
+    def finish(self, background: bool = False) -> None:
         with self._gate:
             self._stop_ticker()
             sid = self._session_id
@@ -97,7 +103,10 @@ class NotesEngine:
             if sid is not None:
                 self._finals.append(sid)
         if sid is not None:
-            self._update(sid, final=True)
+            if background:
+                self._work.submit(self._update, sid, True)
+            else:
+                self._update(sid, final=True)
 
     def show(self, sid: str) -> None:
         with self._gate:
