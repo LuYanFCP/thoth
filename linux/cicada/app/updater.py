@@ -174,6 +174,9 @@ class Updates:
         threading.Thread(target=run, name="Update", daemon=True).start()
 
     def _prepared(self, tree: str) -> bool:
+        if self._requested is None:
+            updates.discard(tree)
+            return False
         self._staged = tree
         self.progress = None
         self.installing = False

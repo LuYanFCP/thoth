@@ -71,6 +71,13 @@ jobs:
           tar -xzf thoth-linux-*.tar.gz
           sh thoth-linux/install.sh
           test -x ~/.local/lib/thoth/bin/thoth
+      - name: A failed upgrade keeps the installed copy usable
+        run: |
+          mv thoth-linux/mcp-tools.json "$RUNNER_TEMP/manifest.json"
+          if sh thoth-linux/install.sh; then exit 1; fi
+          cmp ~/.local/lib/thoth/mcp-tools.json "$RUNNER_TEMP/manifest.json"
+          mv "$RUNNER_TEMP/manifest.json" thoth-linux/mcp-tools.json
+          sh thoth-linux/install.sh
       - name: Read meeting notes from the installed MCP server
         run: python3 Tests/meeting_mcp.py ~/.local/bin/thoth --mcp
       - name: Unit tests against the shipped voiceprint library
