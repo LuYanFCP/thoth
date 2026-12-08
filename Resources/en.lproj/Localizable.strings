@@ -1250,8 +1250,8 @@
 "%lld 分钟前查过" = "checked %lld min ago";
 "%lld 小时前查过" = "checked %lld h ago";
 "%lld 天前查过" = "checked %lld days ago";
-"安装更新会结束这场记录，已记下的内容会保存。" = "Installing the update ends this recording. What has been recorded is kept.";
-"结束并更新" = "End and Update";
+"会后安装" = "Install after meeting";
+"会议结束后安装" = "Will install after the meeting";
 
 /* Views */
 "自动识别（%@）" = "Auto-detect (%@)";

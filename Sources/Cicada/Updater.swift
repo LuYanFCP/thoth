@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import Security
 
 @MainActor
 enum Updater {
@@ -8,7 +9,7 @@ enum Updater {
         init(_ message: String) { errorDescription = message }
     }
 
-    static func install(_ update: UpdateChecker.Update, progress: @escaping (Double) -> Void) async throws {
+    static func prepare(_ update: UpdateChecker.Update, progress: @escaping (Double) -> Void) async throws -> URL {
         guard let zipURL = update.zip, let checksumsURL = update.checksums else {
             throw Failure(L("这个版本没有可安装的文件"))
         }
@@ -42,17 +43,32 @@ enum Updater {
                 throw Failure(L("新版本需要 macOS \(minimum) 或更新版本"))
             }
             try await run("/usr/bin/codesign", "--verify", "--deep", "--strict", newApp.path)
-
-            let script = work.appendingPathComponent("swap.sh")
-            try swapScript.write(to: script, atomically: true, encoding: .utf8)
-            let swap = Process()
-            swap.executableURL = URL(fileURLWithPath: "/bin/sh")
-            swap.arguments = [script.path, String(getpid()), app.path, newApp.path, work.path]
-            try swap.run()
+            if !DevBuild.isDev {
+                var requirement = "=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
+                var code: SecCode?
+                var info: CFDictionary?
+                if SecCodeCopySelf([], &code) == errSecSuccess, let code,
+                   SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+                   let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String {
+                    requirement += " and certificate leaf[subject.OU] = \"\(team)\""
+                }
+                try await run("/usr/bin/codesign", "--verify", "-R", requirement, newApp.path)
+                try await run("/usr/sbin/spctl", "--assess", "--type", "execute", newApp.path)
+            }
+            return work
         } catch {
             try? FileManager.default.removeItem(at: work)
             throw error
         }
+    }
+
+    static func apply(_ work: URL) throws {
+        let script = work.appendingPathComponent("swap.sh")
+        try swapScript.write(to: script, atomically: true, encoding: .utf8)
+        let swap = Process()
+        swap.executableURL = URL(fileURLWithPath: "/bin/sh")
+        swap.arguments = [script.path, String(getpid()), Bundle.main.bundlePath, work.appendingPathComponent("unpacked/Thoth.app").path, work.path]
+        try swap.run()
         NSApp.terminate(nil)
     }
 

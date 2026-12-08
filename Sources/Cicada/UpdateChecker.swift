@@ -11,10 +11,14 @@ final class UpdateChecker {
         let size: Int
     }
 
-    static let repository = URL(string: "https://github.com/wquguru/cicada")!
+    static let repository = URL(string: "https://github.com/LuYanFCP/thoth")!
+    static let officialFeed = URL(string: "https://api.github.com/repos/LuYanFCP/thoth/releases?per_page=20")!
+    static var customFeed: URL? {
+        let env = ProcessInfo.processInfo.environment
+        return (env["THOTH_UPDATE_FEED"] ?? env["CICADA_UPDATE_FEED"]).flatMap(URL.init(string:))
+    }
 
-    var feed = ProcessInfo.processInfo.environment["CICADA_UPDATE_FEED"].flatMap(URL.init(string:))
-        ?? URL(string: "https://api.github.com/repos/wquguru/cicada/releases?per_page=20")!
+    var feed = customFeed ?? officialFeed
     private let onUpdate: (Update?) -> Void
     private var timer: Timer?
     private var wakeObserver: Any?

@@ -3,6 +3,38 @@ import Testing
 @testable import Cicada
 
 @Suite struct UpdateTests {
+    @MainActor @Test func usesThothReleases() {
+        #expect(UpdateChecker.repository.absoluteString == "https://github.com/LuYanFCP/thoth")
+        #expect(UpdateChecker.officialFeed.path == "/repos/LuYanFCP/thoth/releases")
+    }
+
+    @MainActor @Test func meetingDuringDownloadDefersTheSameUpdateUntilSaved() async {
+        var busy = true
+        var downloads: [String] = []
+        var installs: [URL] = []
+        let work = URL(fileURLWithPath: "/fixture/checked")
+        let first = UpdateChecker.Update(version: "2.0.0", url: work, zip: nil, checksums: nil, size: 0)
+        let second = UpdateChecker.Update(version: "3.0.0", url: work, zip: nil, checksums: nil, size: 0)
+        let updater = Updates(prepare: { update, _ in
+            downloads.append(update.version)
+            busy = true
+            return work
+        }, apply: { installs.append($0) })
+        updater.busy = { busy }
+        updater.request(first)
+        updater.request(second)
+        #expect(updater.waiting && downloads.isEmpty && !updater.installing)
+        busy = false
+        updater.resumeIfReady()
+        await updater.download?.value
+        #expect(updater.waiting && installs.isEmpty && !updater.installing)
+        busy = false
+        updater.resumeIfReady()
+        updater.resumeIfReady()
+        #expect(downloads == ["2.0.0"])
+        #expect(installs == [work])
+    }
+
     @Test func versionsCompareNumerically() {
         #expect(UpdateChecker.isNewer("2.10.0", than: "2.9.1"))
         #expect(UpdateChecker.isNewer("2.0.1", than: "2.0"))

@@ -12,7 +12,11 @@ struct UpdateBanner: View {
                         Circle().fill(Palette.accent).frame(width: 7, height: 7)
                         Text("新版本 \(update.version)").font(.system(size: 12, weight: .semibold)).foregroundStyle(Palette.ink)
                         Spacer()
-                        SoftButton(L("安装"), onGrey: true) { updates.install(model: model) }
+                        if updates.waiting {
+                            Text("会议结束后安装").font(.caption).foregroundStyle(Palette.secondary)
+                        } else {
+                            SoftButton(L("会后安装"), onGrey: true) { updates.install() }
+                        }
                     }
                 } else {
                     full(update)
@@ -35,9 +39,9 @@ struct UpdateBanner: View {
                 .fixedSize(horizontal: false, vertical: true)
             if let p = updates.progress {
                 ProgressView(value: p).controlSize(.small).tint(Palette.accent).accessibilityLabel(L("下载进度"))
-            } else {
+            } else if !updates.waiting {
                 HStack(spacing: 12) {
-                    SoftButton(updates.failure == nil ? L("安装并重新打开") : L("重试"), dark: true) { updates.install(model: model) }
+                    SoftButton(updates.failure == nil ? (updates.busy() ? L("会后安装") : L("安装并重新打开")) : L("重试"), dark: true) { updates.install() }
                     Button { NSWorkspace.shared.open(update.url) } label: {
                         Text("更新说明").font(.system(size: 12)).foregroundStyle(Palette.accentInk)
                     }
@@ -48,6 +52,7 @@ struct UpdateBanner: View {
     }
 
     private func detail(_ update: UpdateChecker.Update) -> String {
+        if updates.waiting { return L("会议结束后安装") }
         if let p = updates.progress { return L("正在下载 \(Int(p * 100))%，完成后自动重新打开") }
         if let f = updates.failure { return L("没能自动更新：\(f)。已打开下载页") }
         let size = update.size > 0 ? ByteCountFormatter.string(fromByteCount: Int64(update.size), countStyle: .file) + " · " : ""
@@ -58,7 +63,7 @@ struct UpdateBanner: View {
 struct AppRows: View {
     @ObservedObject var updates: Updates
     @ObservedObject var loginItem: LoginItem
-    let model: AppModel
+    @ObservedObject var model: AppModel
 
     var body: some View {
         SettingsCard {
@@ -71,8 +76,10 @@ struct AppRows: View {
                     .toggleStyle(.switch).labelsHidden().controlSize(.small).tint(Palette.ink)
             }
             SettingsRow(title: L("版本 \(Updates.current)"), detail: checkDetail) {
-                if updates.update != nil {
-                    SoftButton(L("安装并重新打开"), dark: true) { updates.install(model: model) }
+                if updates.waiting {
+                    Text("会议结束后安装").font(.caption).foregroundStyle(Palette.secondary)
+                } else if updates.update != nil {
+                    SoftButton(updates.busy() ? L("会后安装") : L("安装并重新打开"), dark: true) { updates.install() }
                         .disabled(updates.progress != nil)
                 } else {
                     SoftButton(L("检查更新")) { updates.checkNow() }.disabled(updates.check == .checking)
