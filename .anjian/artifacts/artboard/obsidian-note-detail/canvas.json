@@ -1,11 +1,15 @@
 {
   "version": 1,
   "title": "Thoth · 把纪要写进 Obsidian，按需展开一条",
-  "activePage": "try",
+  "activePage": "actions",
   "pages": [
     {
       "id": "try",
       "name": "动手试"
+    },
+    {
+      "id": "actions",
+      "name": "条目指令"
     },
     {
       "id": "scope",
@@ -24,7 +28,17 @@
       "y": 0,
       "w": 960,
       "h": 682,
-      "title": "北斗发布准备会 · 交互原型",
+      "title": "北斗发布准备会 · 在纪要上点右键",
+      "interactive": true
+    },
+    "commands": {
+      "file": "pages/commands.html",
+      "page": "actions",
+      "x": 0,
+      "y": 0,
+      "w": 960,
+      "h": 682,
+      "title": "结论的右键菜单 · 可自定义提示词",
       "interactive": true
     },
     "chosen": {
@@ -89,7 +103,7 @@
     }
   },
   "focus": {
-    "target": "walkthrough",
-    "at": "2026-12-08T09:00:00Z"
+    "target": "commands",
+    "at": "2026-12-08T03:43:49Z"
   }
 }

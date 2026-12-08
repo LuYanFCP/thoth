@@ -54,7 +54,8 @@ const files = [
 const state = {
   meeting: release.id, tab:"meeting", file:"log", modal:null, connect:null, draft:null,
   bindings:new Map(), auto:null, saved:new Map(), undo:new Map(), folded:new Set(),
-  markdown:false, evidence:null, returnFocus:null, noticeTimer:null
+  markdown:false, evidence:null, returnFocus:null, noticeTimer:null,
+  menu:null, editor:null, commands:[], nextCommand:1
 };
 const workspace = document.querySelector("#workspace");
 const overlay = document.querySelector("#overlay");
@@ -65,9 +66,12 @@ const current = () => meetings.find(meeting => meeting.id === state.meeting);
 const fileName = file => file.path.split("/").pop();
 const itemKey = (meeting, row) => meeting.id + "/" + row.id;
 const savedFor = (meeting, row) => state.saved.get(itemKey(meeting,row));
-const labels = {risk:"条件与风险",who:"负责人和时间",why:"为什么"};
+const presets = {
+  risk: {label:"条件与风险", prompt:"补充这项决定的触发条件、风险和阈值，并引用原话。"},
+  who: {label:"负责人和时间", prompt:"谁来跟进、什么时候完成？请列出逐字稿提到的人和时间。"},
+  why: {label:"为什么", prompt:"为什么作出这个决定？请引用当时给出的原因。"}
+};
 const icon = {
-  tune:'<svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round"><path d="M2 4h7m3 0h2M2 8h2m3 0h7M2 12h6m3 0h3"/><path d="M9 2.5v3M5 6.5v3M9 10.5v3"/></svg>',
   file:'<svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 1.5h5l3 3v10H4zM9 1.5v3h3M6 8h4M6 10.5h4"/></svg>'
 };
 function button(action, title, cls = "", value = "", attributes = "") {
@@ -110,14 +114,13 @@ function renderItem(meeting,row) {
   const replaced = saved?.format === "replace";
   const line = replaced ? saved.times.map(t=>details[t]).join("") : row.line;
   const marker = row.refs.length ? '<span class="time">'+esc(row.refs[0])+'</span>' : "";
-  const refine = button("refine",icon.tune+"细化","edit",row.id,'aria-label="细化：'+esc(row.line)+'"');
   let extra = "";
   if (saved) {
     const toggle = !replaced ? button("fold",(open?"▾ 收起":"▸ 展开")+saved.times.length+"条细节","link toggle",row.id,'aria-expanded="'+open+'"') : citations(saved.times);
     extra = '<div class="item-tools">'+toggle+button("undo","撤销本次采用","link",row.id)+'</div>';
     if (open && !replaced) extra += '<div class="subpoints">'+points(saved.times)+'</div>';
   }
-  return '<section class="category" data-item="'+esc(row.id)+'"><h3>'+esc(row.kind)+'</h3><div class="item"><div class="row-top"><p class="item-text">'+marker+esc(line)+'</p>'+refine+'</div>'+extra+'</div></section>';
+  return '<section class="category" data-item="'+esc(row.id)+'"><h3>'+esc(row.kind)+'</h3><div class="item"><p class="item-text" tabindex="0" aria-haspopup="menu" aria-expanded="false" aria-keyshortcuts="Shift+F10" aria-describedby="command-hint">'+marker+esc(line)+'</p>'+extra+'</div></section>';
 }
 function meetingSide() {
   return '<aside class="library" aria-label="会议列表"><h2 class="side-title">会议记录</h2><p class="side-label">最近的会议</p>'+meetings.map(m => button("select-meeting","<strong>"+esc(m.name)+"</strong><small>"+esc(m.day+" · "+m.clock)+"</small>","record",m.id,'aria-current="'+(m.id===state.meeting)+'"')).join("")+
@@ -128,7 +131,8 @@ function meetingView() {
   const bind = state.bindings.get(m.id);
   const syncTitle = bind ? "已同步 · "+esc(fileName(lookupFile(bind.file))) : "同步到 Obsidian…";
   return '<div class="layout">'+meetingSide()+'<article class="sheet"><p class="eyebrow">会议纪要</p><div class="title-line"><h1>'+esc(m.name)+'</h1>'+
-    button("connect",icon.file+" "+syncTitle,"sync-state"+(bind?" done":""))+'</div><div class="meta">'+esc(m.day+" · "+m.clock+" · "+m.length+" 分钟")+'<span class="tag">'+esc(m.tag)+'</span></div>'+m.items.map(row => renderItem(m,row)).join("")+'</article></div>';
+    button("connect",icon.file+" "+syncTitle,"sync-state"+(bind?" done":""))+'</div><div class="meta">'+esc(m.day+" · "+m.clock+" · "+m.length+" 分钟")+'<span class="tag">'+esc(m.tag)+'</span></div>'+m.items.map(row => renderItem(m,row)).join("")+
+    '<p class="command-hint" id="command-hint"><span class="pointer-hint">右键点一条纪要，可追问或查看原话。</span><span class="touch-hint">轻点一条纪要，可追问或查看原话。</span></p></article></div>';
 }
 function blockText(block) {
   const lines = ["<!-- thoth:"+block.id+":start -->","## "+block.name,block.day+" "+block.clock+" · "+block.tag,""];
@@ -165,6 +169,7 @@ function fileView() {
     (state.markdown?'<pre class="markdown">'+esc(md)+'</pre>':rich)+'</article></div>';
 }
 function paintMain() {
+  dismissMenu();
   document.querySelectorAll(".surface-tabs button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.act==="tab-"+state.tab)));
   document.querySelector(".window-title").textContent = state.tab==="meeting" ? "会议记录" : "本地笔记预览";
   workspace.innerHTML = state.tab==="meeting" ? meetingView() : fileView();
@@ -231,27 +236,31 @@ function refineBody() {
   const row=current().items.find(r=>r.id===d.row);
   const saved=savedFor(current(),row);
   const original=saved?.format==="replace"?saved.times.map(t=>details[t]).join(""):row.line;
-  const head='<header class="dialog-head"><h2 id="modal-title">细化这一条</h2><p class="hint">'+esc(current().name+" · "+row.kind)+'</p></header>';
-  const presets=Object.entries(labels).map(([id,text])=>button("preset",esc(text),"",id,'aria-pressed="'+(!d.question.trim() && id===d.focus)+'"')).join("");
+  const head='<header class="dialog-head"><h2 id="modal-title">'+esc(d.title || "细化这条纪要")+'</h2><p class="hint">'+esc(current().name+" · "+row.kind)+'</p></header>';
+  const choices=Object.entries(presets).map(([id,preset])=>button("preset",esc(preset.label),"",id,'aria-pressed="'+(d.question===preset.prompt)+'"')).join("");
   const form='<div class="original"><span class="field-title">当前纪要</span><p>'+esc(original)+'</p></div>'+
-    '<span class="field-title">你想了解哪方面？</span><div class="presets">'+presets+'</div>'+
-    '<label class="field"><span>或自己提问</span><input id="question" type="text" value="'+esc(d.question)+'" placeholder="例如：谁来跟进，什么时候复盘？"></label>';
+    '<label class="field-title" for="question">本次提示词</label><div class="presets">'+choices+'</div>'+
+    '<textarea id="question" rows="3" placeholder="写下想追问的内容">'+esc(d.question)+'</textarea>'+
+    '<div class="prompt-actions">'+button("save-as","存为常用指令…","link","",d.question.trim()?"":"disabled")+'</div>';
   let result="";
   if (d.ready && d.times.length) result='<section class="candidate"><h3>候选细节</h3>'+points(d.times)+(d.evidence?quote(d.evidence):"")+
     '<p class="footer-note">'+(d.format==="expand"?"采用后保留原句，细节放在下方。":"采用后用详细表述替换这一条。")+'</p></section>';
   if (d.ready && !d.times.length) result='<section class="candidate"><h3>没有可引用的依据</h3><p class="hint">这条纪要关联的示例逐字稿里没有能回答该问题的原话。可以换个问题。</p></section>';
-  const foot='<footer class="footer">'+button("close","取消")+(d.ready?button("apply",d.format==="expand"?"采用细节":"替换这一条","primary","",d.times.length?"":"disabled"):button("generate","预览细节","primary"))+'</footer>';
+  const foot='<footer class="footer">'+button("close","取消")+(d.ready?button("apply",d.format==="expand"?"采用细节":"替换这一条","primary","",d.times.length?"":"disabled"):button("generate","预览细节","primary","",d.question.trim()?"":"disabled"))+'</footer>';
   return head+'<div class="dialog-body">'+form+result+'</div>'+foot;
 }
 function resolveQuestion(row,draft) {
   const q=draft.question.trim().toLowerCase();
-  if (!q) return row.topics[draft.focus] || [];
+  if (!q) return [];
+  const preset=Object.entries(presets).find(([,p])=>p.prompt===draft.question.trim());
+  if (preset) return row.topics[preset[0]] || [];
   if (/预算|成本|花费|价格|金额|budget|cost/.test(q)) return [];
-  const topics=[];
-  if (/谁|负责|时间|何时|什么时候|哪天|多久|跟进|who|when/.test(q)) topics.push("who");
-  if (/条件|风险|阈值|回滚|失败率|流量|比例|观察|risk|threshold/.test(q)) topics.push("risk");
-  if (/为什么|为何|原因|背景|why/.test(q)) topics.push("why");
-  return [...new Set(topics.flatMap(t=>row.topics[t] || []))];
+  const times=[];
+  if (/谁|负责|时间|何时|什么时候|哪天|跟进|待办|下一步|截止|who|when|owner/.test(q)) times.push(...row.topics.who);
+  if (/回滚|失败率|rollback/.test(q)) times.push(...row.topics.risk.filter(t=>details[t].includes("回滚")));
+  else if (/条件|风险|阈值|流量|比例|观察|时长|多久|数字|risk|threshold/.test(q)) times.push(...row.topics.risk);
+  if (/为什么|为何|原因|背景|why/.test(q)) times.push(...row.topics.why);
+  return [...new Set(times)];
 }
 function applyDetail() {
   const m=current(), d=state.draft, row=m.items.find(r=>r.id===d.row);
@@ -267,8 +276,8 @@ function applyDetail() {
   closeModal();
   notify(state.bindings.has(m.id)?"已采用，已更新关联笔记":"已采用这条细节");
 }
-function initDraft(rowId) {
-  return {row:rowId,focus:"risk",question:"",ready:false,times:[],format:document.body.dataset.format,evidence:null};
+function initDraft(rowId, command) {
+  return {row:rowId,title:command?.name,question:command?.prompt || presets.risk.prompt,ready:false,times:[],format:document.body.dataset.format,evidence:null};
 }
 function undo(rowId) {
   const m=current(), key=itemKey(m,m.items.find(r=>r.id===rowId)), history=state.undo.get(key)||[];
@@ -279,27 +288,123 @@ function undo(rowId) {
   paintMain();
   notify("已恢复采用前的内容");
 }
+function rowElement(id) {
+  return workspace.querySelector('[data-item="'+CSS.escape(id)+'"] .item-text');
+}
+function rowSources(row) {
+  return [...new Set([...row.refs,...(savedFor(current(),row)?.times || [])])];
+}
+function menuAction(action, title, id="", disabled=false) {
+  return button(action,esc(title),"",id,'role="menuitem" tabindex="-1"'+(disabled?" disabled":""));
+}
+function dismissMenu(restore=false) {
+  if (!state.menu) return;
+  const row=rowElement(state.menu.row);
+  state.menu=null;
+  el("item-menu")?.remove();
+  row?.setAttribute("aria-expanded","false");
+  row?.removeAttribute("aria-controls");
+  if (restore) row?.focus({preventScroll:true});
+}
+function openMenu(rowId, point, focusCommand) {
+  const row=current().items.find(item=>item.id===rowId), target=rowElement(rowId);
+  if (!target || !row || state.modal) return;
+  dismissMenu();
+  state.menu={row:rowId};
+  const menu=document.createElement("div");
+  menu.id="item-menu";
+  menu.setAttribute("role","menu");
+  menu.setAttribute("aria-label",row.kind+"指令");
+  menu.tabIndex=-1;
+  const custom=state.commands.map(c=>menuAction("run-command",c.name,c.id)).join("");
+  menu.innerHTML=menuAction("refine","细化这条纪要…")+menuAction("row-evidence","查看对应原话","",!rowSources(row).length)+
+    (custom?'<div class="menu-rule" role="separator"></div><div class="menu-caption" role="presentation">我的指令</div>'+custom:"")+
+    '<div class="menu-rule" role="separator"></div>'+menuAction("customize","自定义指令…");
+  document.body.append(menu);
+  target.setAttribute("aria-controls",menu.id);
+  target.setAttribute("aria-expanded","true");
+  const rect=target.getBoundingClientRect();
+  const x=point?.x ?? rect.left+Math.min(142,rect.width/2);
+  const y=point?.y ?? rect.bottom;
+  const place=(p,extent,limit)=>Math.max(6,Math.min(p,limit-extent-6));
+  menu.style.left=place(x,menu.offsetWidth,window.innerWidth)+"px";
+  menu.style.top=place(y,menu.offsetHeight,window.innerHeight)+"px";
+  const selected=focusCommand ? Array.from(menu.querySelectorAll("button")).find(b=>b.dataset.id===focusCommand) : null;
+  (selected || menu).focus({preventScroll:true});
+}
+function editorBody() {
+  const e=state.editor;
+  const choices=option("","＋ 新建指令",e.id)+state.commands.map(c=>option(c.id,c.name,e.id)).join("");
+  const remove=e.id ? button("remove-command",e.removing?"确认删除":"删除指令","link first") : "";
+  const canSave=e.name.trim() && e.prompt.trim();
+  return '<header class="dialog-head"><h2 id="modal-title">自定义指令</h2><p class="hint">保存后，可在任意会议的条目菜单中使用。</p></header>'+
+    '<div class="dialog-body">'+(state.commands.length && e.origin==="menu"?'<label class="field"><span>选择指令</span><select id="command-picker">'+choices+'</select></label>':"")+
+    '<label class="field"><span>菜单名称</span><input type="text" id="command-name" maxlength="48" value="'+esc(e.name)+'" placeholder="例如：检查回滚条件"></label>'+
+    '<label class="field"><span>提示词</span><textarea id="command-prompt" rows="4" placeholder="说明要从这条纪要的逐字稿中找什么">'+esc(e.prompt)+'</textarea></label>'+
+    (!e.id?button("example-command","填入示例","link"):"")+'<p id="command-error" role="alert"></p></div>'+
+    '<footer class="footer">'+remove+button("close","取消")+button("store-command","保存指令","primary","",canSave?"":"disabled")+'</footer>';
+}
+function editCommands(rowId, origin) {
+  state.editor={row:rowId,origin,id:"",name:"",prompt:origin==="refine"?state.draft.question:"",removing:false};
+  if (origin==="refine") {
+    state.modal="editor";
+    paintDialog("command-name");
+  } else openModal("editor",rowId);
+}
+function finishEditor(command, saved=false) {
+  const {row,origin}=state.editor;
+  state.editor=null;
+  if (origin==="refine") {
+    state.modal="refine";
+    paintDialog("question");
+  } else {
+    closeModal();
+    openMenu(row,null,command?.id);
+  }
+  if (saved && origin==="refine") notify("已保存指令「"+command.name+"」");
+}
+function storeCommand() {
+  const e=state.editor, name=e.name.trim(), prompt=e.prompt.trim();
+  if (!name || !prompt) return;
+  if (state.commands.some(c=>c.id!==e.id && c.name.toLocaleLowerCase()===name.toLocaleLowerCase())) {
+    el("command-error").textContent="已有同名指令，请换一个菜单名称。";
+    el("command-name").focus();
+    return;
+  }
+  const command={id:e.id || "user-"+state.nextCommand++,name,prompt};
+  const index=state.commands.findIndex(c=>c.id===command.id);
+  if (index<0) state.commands.push(command);
+  else state.commands[index]=command;
+  finishEditor(command,true);
+}
 function paintDialog(focusId) {
   const dialog=el("meeting-dialog");
   if (!dialog) return;
-  const content=state.modal==="connect"?connectBody():state.modal==="refine"?refineBody():
-    '<header class="dialog-head"><h2 id="modal-title">逐字稿原话</h2><p class="hint">'+esc(current().name)+'</p></header><div class="dialog-body">'+quote(state.evidence)+'</div><footer class="footer">'+button("close","回到纪要","primary")+'</footer>';
+  const content=state.modal==="connect"?connectBody():state.modal==="refine"?refineBody():state.modal==="editor"?editorBody():
+    '<header class="dialog-head"><h2 id="modal-title">逐字稿原话</h2><p class="hint">'+esc(current().name)+'</p></header><div class="dialog-body">'+state.evidence.map(quote).join("")+'</div><footer class="footer">'+button("close","回到纪要","primary")+'</footer>';
+  dialog.classList.toggle("command-editor",state.modal==="editor");
   dialog.innerHTML=content;
   if (focusId) el(focusId)?.focus();
 }
-function openModal(kind) {
+function openModal(kind, rowId) {
   const active=document.activeElement;
-  state.returnFocus={act:active?.dataset.act || (kind==="connect"?"connect":"refine"),id:active?.dataset.id || ""};
+  state.returnFocus=rowId?{row:rowId}:{act:active?.dataset.act,id:active?.dataset.id || ""};
+  dismissMenu();
   state.modal=kind;
   overlay.innerHTML='<dialog id="meeting-dialog" aria-labelledby="modal-title"></dialog>';
   paintDialog();
   const dialog=el("meeting-dialog");
-  dialog.addEventListener("cancel", e=>{e.preventDefault();closeModal();});
+  dialog.addEventListener("cancel", e=>{e.preventDefault();cancelModal();});
   dialog.addEventListener("click", e=>{if (e.target===dialog) {
     const r=dialog.getBoundingClientRect();
-    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) closeModal();
+    if (e.clientX<r.left || e.clientX>r.right || e.clientY<r.top || e.clientY>r.bottom) cancelModal();
   }});
   dialog.showModal();
+  if (kind==="editor") el("command-name").focus();
+}
+function cancelModal() {
+  if (state.modal==="editor") finishEditor();
+  else closeModal();
 }
 function closeModal() {
   const focus=state.returnFocus;
@@ -309,11 +414,19 @@ function closeModal() {
   state.draft=null;
   state.connect=null;
   state.evidence=null;
+  state.editor=null;
   paintMain();
-  if (focus) Array.from(workspace.querySelectorAll("button")).find(b=>b.dataset.act===focus.act && b.dataset.id===focus.id)?.focus({preventScroll:true});
+  if (focus?.row) rowElement(focus.row)?.focus({preventScroll:true});
+  else if (focus) Array.from(workspace.querySelectorAll("button")).find(b=>b.dataset.act===focus.act && b.dataset.id===focus.id)?.focus({preventScroll:true});
 }
 document.addEventListener("change", e=>{
   const field=e.target, c=state.connect;
+  if (field.id==="command-picker") {
+    const selected=state.commands.find(command=>command.id===field.value);
+    Object.assign(state.editor,{id:selected?.id || "",name:selected?.name || "",prompt:selected?.prompt || "",removing:false});
+    paintDialog("command-picker");
+    return;
+  }
   if (!c) return;
   if (field.id==="vault") { c.vault=field.value; c.file=files.find(f=>f.vault===c.vault).id; }
   else if (field.id==="target") c.file=field.value;
@@ -329,10 +442,18 @@ document.addEventListener("input",e=>{
     d.question=field.value;
     d.ready=false;
     d.evidence=null;
-    dialog.querySelectorAll('[data-act="preset"]').forEach(b=>b.setAttribute("aria-pressed",String(!d.question.trim() && b.dataset.id===d.focus)));
+    dialog.querySelectorAll('[data-act="preset"]').forEach(b=>b.setAttribute("aria-pressed",String(presets[b.dataset.id].prompt===d.question)));
     dialog.querySelector(".candidate")?.remove();
     const apply=dialog.querySelector('[data-act="apply"]');
     if (apply) apply.outerHTML=button("generate","预览细节","primary");
+    dialog.querySelector('[data-act="generate"]').disabled=!d.question.trim();
+    dialog.querySelector('[data-act="save-as"]').disabled=!d.question.trim();
+  }
+  if (field.id==="command-name" || field.id==="command-prompt") {
+    const editor=state.editor;
+    editor[field.id==="command-name"?"name":"prompt"]=field.value;
+    el("command-error").textContent="";
+    el("meeting-dialog").querySelector('[data-act="store-command"]').disabled=!(editor.name.trim() && editor.prompt.trim());
   }
   if (field.id==="new-path") {
     state.connect.newPath=field.value;
@@ -340,8 +461,65 @@ document.addEventListener("input",e=>{
     el("path-error").textContent="";
   }
 });
+function eventRow(e) {
+  if (state.modal || e.target.closest("button,a,input,textarea,select")) return null;
+  return e.target.closest(".category[data-item]")?.dataset.item;
+}
+workspace.addEventListener("contextmenu", e=>{
+  const id=eventRow(e);
+  if (!id) return;
+  e.preventDefault();
+  openMenu(id,(e.clientX || e.clientY)?{x:e.clientX,y:e.clientY}:null);
+});
+document.addEventListener("contextmenu",e=>{
+  if (e.target.closest("#item-menu")) e.preventDefault();
+});
+let touchStart=null;
+document.addEventListener("pointerdown",e=>{
+  if (state.menu && !e.target.closest("#item-menu")) dismissMenu();
+  const id=eventRow(e);
+  if (!id) return;
+  if (e.pointerType==="touch") touchStart={id,pointer:e.pointerId,x:e.clientX,y:e.clientY};
+  else if (e.ctrlKey && e.button===0) {
+    e.preventDefault();
+    openMenu(id,{x:e.clientX,y:e.clientY});
+  }
+});
+document.addEventListener("pointermove",e=>{
+  if (touchStart?.pointer===e.pointerId && Math.hypot(e.clientX-touchStart.x,e.clientY-touchStart.y)>10) touchStart=null;
+});
+document.addEventListener("pointercancel",()=>{touchStart=null;});
+document.addEventListener("pointerup",e=>{
+  if (touchStart?.pointer!==e.pointerId) return;
+  const id=touchStart.id;
+  touchStart=null;
+  if (eventRow(e)===id && !state.menu) openMenu(id,{x:e.clientX,y:e.clientY});
+});
+workspace.addEventListener("scroll",()=>dismissMenu());
+window.addEventListener("resize",()=>dismissMenu());
+window.addEventListener("blur",()=>dismissMenu());
 document.addEventListener("keydown",e=>{
-  if (e.key==="Enter" && e.target.id==="question" && !e.isComposing) {
+  if (state.menu) {
+    if (e.key==="Escape" || e.key==="Tab") {
+      if (e.key==="Escape") e.preventDefault();
+      dismissMenu(true);
+    } else if (["ArrowDown","ArrowUp","Home","End"].includes(e.key)) {
+      const choices=Array.from(el("item-menu").querySelectorAll("button:not(:disabled)"));
+      const i=choices.indexOf(document.activeElement), last=choices.length-1;
+      const index=e.key==="Home"?0:e.key==="End"?last:e.key==="ArrowDown"?(i+1)%choices.length:i<=0?last:i-1;
+      e.preventDefault();
+      choices[index].focus();
+    }
+    return;
+  }
+  const row=eventRow(e);
+  if (row && (e.key==="ContextMenu" || (e.shiftKey && e.key==="F10") || e.key==="Enter" || e.key===" ")) {
+    e.preventDefault();
+    openMenu(row);
+    el("item-menu").querySelector("button").focus();
+    return;
+  }
+  if (e.key==="Enter" && (e.metaKey || e.ctrlKey) && e.target.id==="question" && !e.isComposing) {
     e.preventDefault();
     el("meeting-dialog").querySelector('[data-act="generate"]')?.click();
   }
@@ -361,7 +539,7 @@ document.addEventListener("click",e=>{
     case "toggle-markdown": state.markdown=!state.markdown; paintMain(); break;
     case "connect": openConnect(); break;
     case "write": write(); break;
-    case "close": closeModal(); break;
+    case "close": cancelModal(); break;
     case "disconnect": state.bindings.delete(m.id); closeModal(); notify("已解除关联，笔记中保留上次写入的内容"); break;
     case "finish-next":
       if (!meetings.includes(newMeeting)) {
@@ -372,9 +550,38 @@ document.addEventListener("click",e=>{
         notify(state.auto?"新结束的会议已自动写入笔记":"这场会议已结束，可为它选择笔记");
       }
       break;
-    case "refine": state.draft=initDraft(value); openModal("refine"); break;
+    case "refine": case "run-command": {
+      const id=state.menu.row, command=state.commands.find(c=>c.id===value);
+      state.draft=initDraft(id,command);
+      openModal("refine",id);
+      break;
+    }
+    case "row-evidence": {
+      const id=state.menu.row;
+      state.evidence=rowSources(m.items.find(r=>r.id===id));
+      openModal("evidence",id);
+      break;
+    }
+    case "customize": editCommands(state.menu.row,"menu"); break;
+    case "save-as": editCommands(state.draft.row,"refine"); break;
+    case "example-command":
+      Object.assign(state.editor,{name:"检查回滚条件",prompt:"这项决定的回滚阈值是多少，必须持续多久？请附上原话。"});
+      paintDialog("command-name"); break;
+    case "store-command": storeCommand(); break;
+    case "remove-command": {
+      const editor=state.editor;
+      if (!editor.removing) {
+        editor.removing=true;
+        btn.textContent="确认删除";
+        break;
+      }
+      state.commands=state.commands.filter(c=>c.id!==editor.id);
+      finishEditor();
+      notify("已删除指令「"+editor.name+"」");
+      break;
+    }
     case "preset":
-      state.draft.focus=value; state.draft.question=""; state.draft.ready=false; state.draft.evidence=null;
+      state.draft.question=presets[value].prompt; state.draft.ready=false; state.draft.evidence=null;
       paintDialog(); el("meeting-dialog").querySelector('[data-act="preset"][data-id="'+value+'"]').focus(); break;
     case "generate": {
       const d=state.draft, row=m.items.find(r=>r.id===d.row);
@@ -385,7 +592,7 @@ document.addEventListener("click",e=>{
       if (state.modal==="refine") {
         state.draft.evidence=value; paintDialog();
         const proof=el("meeting-dialog").querySelector(".evidence"); proof.tabIndex=-1; proof.focus();
-      } else { state.evidence=value; openModal("evidence"); }
+      } else { state.evidence=[value]; openModal("evidence",btn.closest("[data-item]")?.dataset.item); }
       break;
     case "apply": applyDetail(); break;
     case "fold": {
@@ -407,6 +614,8 @@ function start() {
     state.saved.set(key,{format:document.body.dataset.format,times:["06:18","06:47"]});
     state.undo.set(key,[null]);
     paintMain();
+  } else if (document.body.dataset.surface==="commands") {
+    openMenu("rollout");
   }
 }
 start();
