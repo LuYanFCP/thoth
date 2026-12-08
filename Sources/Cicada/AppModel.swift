@@ -126,6 +126,8 @@ final class AppModel: ObservableObject {
     let loginItem = LoginItem()
     lazy var notes = NotesEngine(ai: ai, store: store)
     lazy var folderExport = FolderExporter(store: store, settings: settings)
+    lazy var obsidianNotes = ObsidianNotes(store: store)
+    let noteCommands = NoteCommands()
     lazy var notesWindow = NotesWindowController(model: self)
     lazy var importer = FileImporter(store: store, settings: settings, translator: translator, profiles: profiles)
     let vocabulary = Vocabulary(url: Vocabulary.defaultURL)
@@ -328,7 +330,11 @@ final class AppModel: ObservableObject {
         }
         importer.onFinished = { [weak self] id in self?.importFinished(id) }
         folderExport.settling = { [weak self] id in self?.notes.settling(id) ?? false }
-        store.onSave = { [weak self] id in self?.folderExport.saved(id) }
+        _ = obsidianNotes
+        store.onSave = { [weak self] id in
+            self?.folderExport.saved(id)
+            self?.obsidianNotes.saved(id)
+        }
         notes.finalDone = { [weak self] id in self?.folderExport.settled(id) }
         folderExport.retry()
         notes.language = { [weak self] id in
@@ -1755,6 +1761,7 @@ final class AppModel: ObservableObject {
         importer.cancel(id)
         store.delete(id)
         folderExport.deleted(id)
+        Task { try? await obsidianNotes.disconnect(id) }
     }
 
     private func importFinished(_ id: String) {

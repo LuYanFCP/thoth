@@ -532,6 +532,15 @@ class Segmenting(Base):
 
 
 class Notes(Base):
+    def test_preserves_mac_note_detail_anchors(self):
+        record = {"id": "meeting", "notes": {"summaryID": "summary", "topics": [{"points": ["One"], "pointIDs": ["point"]}],
+                  "conclusions": [{"text": "Yes", "entryID": "conclusion"}]}, "noteDetails": [{"id": "batch"}]}
+        result = Session.from_json(record).to_json()
+        self.assertEqual(result["notes"]["summaryID"], "summary")
+        self.assertEqual(result["notes"]["topics"][0]["pointIDs"], ["point"])
+        self.assertEqual(result["notes"]["conclusions"][0]["entryID"], "conclusion")
+        self.assertEqual(result["noteDetails"], record["noteDetails"])
+
     def test_terms_keep_their_place(self):
         terms = lambda names: [NoteTerm(n) for n in names.split(",")]
         self.assertEqual([t.name for t in NoteTerm.keeping_order(terms("A,B,C"), terms("C,D,A,B"))], ["A", "B", "C", "D"])

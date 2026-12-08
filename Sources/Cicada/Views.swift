@@ -1259,7 +1259,13 @@ struct MainWindowView: View {
                     .font(.system(size: 12).monospacedDigit()).foregroundStyle(Palette.tertiary).lineLimit(1)
                     .help(([dateLine(s, live: live)] + more.compactMap { $0 }).joined(separator: " · "))
             }
-            RecordTitleField(session: s, store: store).id(s.id).padding(.top, 8)
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                RecordTitleField(session: s, store: store).id(s.id)
+                if tab == "notes", !live, s.endedAt != nil, importer.status(of: s) == nil {
+                    Spacer(minLength: 0)
+                    ObsidianNoteButton(notes: model.obsidianNotes, session: s)
+                }
+            }.padding(.top, 8)
             MeetingTagHeader(session: s, catalog: tagCatalog, draft: $tagDraft, activate: { tagFilter = .tag($0) },
                              save: { store.setTags($0, for: s.id) })
                 .id(s.id).padding(.top, 7)
@@ -1589,6 +1595,9 @@ struct SessionNotesView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 40) {
                 header.id(PinnedHeader.top).pinnedHeader($pinned)
+                if !live, session.endedAt != nil, session.importing != true {
+                    PendingNoteDetails(model: model, session: session)
+                }
                 if let notes, !notes.isEmpty {
                     NotesContentView(notes: SpeakerLabels.named(notes, SpeakerLabels.names(session)), fresh: live ? engine.fresh : [], live: live, document: true,
                                      endedAt: session.lines.last?.t, onJump: onJump, editing: model.editHooks(session))
@@ -1639,6 +1648,7 @@ struct SessionNotesView: View {
         .animation(.easeOut(duration: 0.15), value: pinned)
         .onChange(of: session.id) { _, _ in pinned = false }
         }
+        .modifier(NoteDetailWorkspace(model: model, commands: model.noteCommands, session: session, jump: onJump))
     }
 }
 

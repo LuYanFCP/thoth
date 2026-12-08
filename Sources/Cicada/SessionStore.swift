@@ -41,6 +41,7 @@ struct Session: Codable, Identifiable, Equatable {
     var room: Bool? = nil
     var calendarTitle: String? = nil
     var tags: [String]? = nil
+    var noteDetails: [NoteDetailBatch]? = nil
 
     var duration: TimeInterval { (endedAt ?? Date()).timeIntervalSince(startedAt) }
 
@@ -330,6 +331,53 @@ final class SessionStore: ObservableObject {
         id == liveID ? scheduleSave(id) : saveNow(id)
     }
 
+    func identifyNote(_ id: String, position: NotePosition, snapshot: MeetingNotes) throws -> NoteAnchor {
+        guard let i = index(id), id != liveID, sessions[i].importing != true, var notes = sessions[i].notes,
+              let shown = snapshot.entry(position), let current = notes.entry(position),
+              shown.1 == current.1, shown.2 == current.2, shown.3 == current.3,
+              (shown.0 == nil || shown.0 == current.0), snapshot.updatedAt == notes.updatedAt,
+              let anchor = notes.identify(position) else { throw NoteDetailProblem.changed }
+        if notes != sessions[i].notes {
+            var updated = sessions[i]
+            updated.notes = notes
+            try commitDetailChange(updated, at: i)
+        }
+        return anchor
+    }
+
+    func adoptDetails(_ id: String, anchor: NoteAnchor, details: [NoteDetail], replacing batchID: UUID? = nil) throws {
+        guard let i = index(id), id != liveID, sessions[i].importing != true, !details.isEmpty,
+              sessions[i].accepts(anchor, details: details) else { throw NoteDetailProblem.changed }
+        var batches = sessions[i].noteDetails ?? []
+        if let batchID {
+            guard let j = batches.firstIndex(where: { $0.id == batchID }), batches[j].details == details else { throw NoteDetailProblem.changed }
+            batches[j].anchor = anchor
+        } else {
+            let existing = batches.filter { $0.anchor == anchor }.flatMap(\.details)
+            let added = details.filter { !existing.contains($0) }
+            guard !added.isEmpty else { return }
+            batches.append(NoteDetailBatch(anchor: anchor, details: added))
+        }
+        var updated = sessions[i]
+        updated.noteDetails = batches
+        try commitDetailChange(updated, at: i)
+    }
+
+    func removeDetails(_ id: String, batch: UUID) throws {
+        guard let i = index(id), let old = sessions[i].noteDetails else { return }
+        let kept = old.filter { $0.id != batch }
+        guard kept.count != old.count else { return }
+        var updated = sessions[i]
+        updated.noteDetails = kept.isEmpty ? nil : kept
+        try commitDetailChange(updated, at: i)
+    }
+
+    private func commitDetailChange(_ updated: Session, at index: Int) throws {
+        try writeSession(updated)
+        sessions[index] = updated
+        onSave?(updated.id)
+    }
+
     func linkCalendarTitle(_ title: String, to recording: Session) {
         guard let i = index(recording.id), sessions[i].startedAt == recording.startedAt else { return }
         sessions[i].calendarTitle = title
@@ -469,13 +517,16 @@ final class SessionStore: ObservableObject {
 
     func saveNow(_ id: String) {
         guard let s = session(id) else { return }
+        do { try writeSession(s); onSave?(id) } catch { return }
+    }
+
+    private func writeSession(_ s: Session) throws {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        guard let data = try? encoder.encode(s) else { return }
-        try? FileManager.default.createDirectory(at: folder(id), withIntermediateDirectories: true)
-        try? data.write(to: folder(id).appendingPathComponent("session.json"), options: .atomic)
-        onSave?(id)
+        let data = try encoder.encode(s)
+        try FileManager.default.createDirectory(at: folder(s.id), withIntermediateDirectories: true)
+        try data.write(to: folder(s.id).appendingPathComponent("session.json"), options: .atomic)
     }
 }
 
@@ -505,33 +556,48 @@ enum TranscriptExport {
         return "\(dateText(s.startedAt, "yMMMdHHmm")) · " + (mins < 1 ? L("不到 1 分钟") : L("\(mins) 分钟"))
     }
 
-    static func notesMarkdown(_ n: MeetingNotes?) -> String {
-        guard let n, !n.isEmpty else { return "" }
-        var out = "## \(L("纪要"))\n\n\(n.summary)\n\n"
+    static func notesMarkdown(_ n: MeetingNotes?, details: [NoteDetailBatch] = [], headingLevel: Int = 2) -> String {
+        guard let n, !n.isEmpty || !n.conclusions.isEmpty || !n.todos.isEmpty else { return "" }
+        func extra(_ id: UUID?, indent: String = "  ") -> String {
+            guard let id else { return "" }
+            return details.filter { $0.anchor.id == id }.flatMap(\.details).map {
+                "\(indent)- \($0.text) [\(clock($0.time))]\n"
+            }.joined()
+        }
+        let heading = String(repeating: "#", count: headingLevel), section = heading + "#"
+        var out = "\(heading) \(L("纪要"))\n\n\(n.summary)\n" + extra(n.summaryID, indent: "") + "\n"
         for t in n.topics {
-            out += "### \(clock(t.start)) \(t.title)\n\n"
+            out += "\(section) \(clock(t.start)) \(t.title)\n\n"
             if !t.summary.isEmpty { out += "\(t.summary)\n\n" }
-            for p in t.points { out += "- \(p)\n" }
+            for (i, p) in t.points.enumerated() {
+                let id = t.pointIDs.flatMap { $0.indices.contains(i) ? $0[i] : nil }
+                out += "- \(p)\n" + extra(id)
+            }
             if let f = t.fishbone {
                 out += "\n**\(f.question)**\n\n"
                 for b in f.branches { out += "- \(b.label)：\(b.detail)\n" }
             }
             out += "\n"
         }
-        if !n.conclusions.isEmpty { out += "### \(L("结论"))\n\n" + n.conclusions.map { "- \($0.text)\n" }.joined() + "\n" }
+        if !n.conclusions.isEmpty { out += "\(section) \(L("结论"))\n\n" + n.conclusions.map { "- \($0.text)\n" + extra($0.entryID) }.joined() + "\n" }
         if !n.todos.isEmpty {
-            out += "### \(L("待办"))\n\n" + n.todos.map { "- [ ] \($0.withOwner)\n" }.joined() + "\n"
+            out += "\(section) \(L("待办"))\n\n" + n.todos.map { "- [ ] \($0.withOwner)\n" + extra($0.entryID) }.joined() + "\n"
         }
         if !n.terms.isEmpty {
-            out += "### \(L("人名和术语"))\n\n" + n.terms.map { "- **\($0.name)** \($0.note)\n" }.joined() + "\n"
+            out += "\(section) \(L("人名和术语"))\n\n" + n.terms.map { "- **\($0.name)** \($0.note)\n" }.joined() + "\n"
         }
         return out
     }
 
     static func markdown(_ s: Session) -> String {
         var out = "# \(s.displayTitle)\n\n\(header(s))\n\n"
-        let notes = notesMarkdown(s.notes)
+        let notes = notesMarkdown(s.notes, details: (s.noteDetails ?? []).filter { s.accepts($0.anchor, details: $0.details) })
         if !notes.isEmpty { out += notes + "## \(L("文字记录"))\n\n" }
+        return out + transcriptMarkdown(s)
+    }
+
+    static func transcriptMarkdown(_ s: Session) -> String {
+        var out = ""
         let numbers = speakerNumbers(s), names = SpeakerLabels.names(s)
         for l in s.lines {
             let who = saysWho(s, numbers) ? " \(speakerName(l, numbers, names))" : ""

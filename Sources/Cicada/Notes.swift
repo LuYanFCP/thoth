@@ -12,6 +12,7 @@ struct MeetingNotes: Codable, Equatable {
     var covered = 0
     var updatedAt: Date?
     var final = false
+    var summaryID: UUID?
 
     var isEmpty: Bool { summary.isEmpty && topics.isEmpty }
 }
@@ -23,6 +24,7 @@ struct NoteTopic: Codable, Equatable, Identifiable {
     var points: [String]
     var fishbone: Fishbone?
     var pointTimes: [Double?]?
+    var pointIDs: [UUID?]?
     var id: String { "\(Int(start))-\(title)" }
 
     func pointTime(_ i: Int) -> Double? { pointTimes.flatMap { i < $0.count ? $0[i] : nil } }
@@ -46,6 +48,7 @@ struct NoteItem: Codable, Equatable, Identifiable {
     var owner: String?
     var support: Int
     var t: Double?
+    var entryID: UUID?
     var id: String { text }
 
     var ownerShown: String? {
