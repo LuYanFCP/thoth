@@ -329,26 +329,55 @@ enum FolderExportFormat {
         var out: [Outcome] = []
         for job in jobs {
             let mine = Set(ours.filter { $0.key != job.id }.values)
-            let name = FolderExportFormat.fileName(job.stem) { candidate in
-                if candidate == job.old { return false }
-                return mine.contains(candidate) || fm.fileExists(atPath: folder.appendingPathComponent(candidate).path)
+            func availableName(allowOld: Bool) -> String {
+                FolderExportFormat.fileName(job.stem) { candidate in
+                    if allowOld && candidate == job.old { return false }
+                    return mine.contains(candidate) || fm.fileExists(atPath: folder.appendingPathComponent(candidate).path)
+                }
             }
-            let url = folder.appendingPathComponent(name)
-            if name == job.old, let now = try? String(contentsOf: url, encoding: .utf8), now == job.text {
-                out.append(.unchanged(id: job.id))
-                continue
-            }
+            var name = availableName(allowOld: true)
             do {
-                try Data(job.text.utf8).write(to: url, options: .atomic)
+                var wroteOld = false
+                if name == job.old {
+                    var unchanged = false
+                    wroteOld = try changeOwnedFile(folder.appendingPathComponent(name), options: .forMerging) { url, existing in
+                        if existing == job.text { unchanged = true; return }
+                        try Data(job.text.utf8).write(to: url, options: existing == nil ? .withoutOverwriting : .atomic)
+                    }
+                    if unchanged { out.append(.unchanged(id: job.id)); continue }
+                    if !wroteOld { name = availableName(allowOld: false) }
+                }
+                if !wroteOld { try Data(job.text.utf8).write(to: folder.appendingPathComponent(name), options: .withoutOverwriting) }
             } catch {
                 out.append(.stopped(classify(error, folder)))
                 return out
             }
-            if let old = job.old, old != name { try? fm.removeItem(at: folder.appendingPathComponent(old)) }
+            if let old = job.old, old != name {
+                _ = try? changeOwnedFile(folder.appendingPathComponent(old), options: .forDeleting) { url, existing in
+                    if existing != nil { try fm.removeItem(at: url) }
+                }
+            }
             ours[job.id] = name
             out.append(.wrote(id: job.id, name: name))
         }
         return out
+    }
+
+    nonisolated private static func changeOwnedFile(_ url: URL, options: NSFileCoordinator.WritingOptions,
+                                                    change: (URL, String?) throws -> Void) throws -> Bool {
+        var outer: NSError?
+        var result: Result<Bool, Error>?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: options, error: &outer) { dest in
+            result = Result {
+                let content = FileManager.default.fileExists(atPath: dest.path) ? try String(contentsOf: dest, encoding: .utf8) : nil
+                if content?.contains("<!-- thoth:meeting:") == true { return false }
+                try change(dest, content)
+                return true
+            }
+        }
+        if let outer { throw outer }
+        guard let result else { throw CocoaError(.fileWriteUnknown) }
+        return try result.get()
     }
 
     nonisolated private static func ensure(_ folder: URL) -> Problem? {

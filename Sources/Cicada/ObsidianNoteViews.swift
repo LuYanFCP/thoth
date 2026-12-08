@@ -70,6 +70,20 @@ import UniformTypeIdentifiers
             problems[id] = nil
         }
     }
+
+    func open(_ id: String) async throws {
+        guard let link = links[id] else { throw ObsidianProblem.missing }
+        let url = try await disk.location(link)
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard FileManager.default.fileExists(atPath: url.path) else { throw ObsidianProblem.missing }
+        let workspace = NSWorkspace.shared
+        if let app = workspace.urlForApplication(withBundleIdentifier: "md.obsidian") {
+            _ = try await workspace.open([url], withApplicationAt: app, configuration: .init())
+        } else if !workspace.open(url) {
+            workspace.activateFileViewerSelecting([url])
+        }
+    }
 }
 
 struct ObsidianNoteButton: View {
@@ -122,7 +136,13 @@ private struct ObsidianNoteSheet: View {
                 Button(L("选择笔记…")) { choose(new: false) }
                 Button(L("新建笔记…")) { choose(new: true) }
             }
-            if let target { Text(target.path).font(.callout).textSelection(.enabled).lineLimit(2) }
+            if let target {
+                let prefix = vault.map { $0.path + "/" }
+                let path = if let vault, let prefix, target.path.hasPrefix(prefix) {
+                    vault.lastPathComponent + " / " + String(target.path.dropFirst(prefix.count))
+                } else { FolderExporter.shortPath(target) }
+                Text(verbatim: path).font(.callout).textSelection(.enabled).lineLimit(2).help(target.path)
+            }
             Toggle("附上完整双语逐字稿", isOn: $transcript)
                 .onChange(of: transcript) { _, _ in preview = nil }
             if let preview {
@@ -147,6 +167,7 @@ private struct ObsidianNoteSheet: View {
             }
             HStack {
                 if notes.links[session.id] != nil {
+                    Button(L("打开关联笔记")) { run { try await notes.open(session.id) } }
                     Button(L("解除关联")) { run { try await notes.disconnect(session.id); dismiss() } }
                 }
                 Spacer()

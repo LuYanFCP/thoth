@@ -10,11 +10,13 @@ struct NoteDetailsTests {
     @Test func acceptsOnlyOfferedVerbatimEvidence() throws {
         let line = Self.line("payment", 407, "Roll back after ten minutes.")
         let evidence = NoteEvidence(line: line)
-        let raw = #"{"details":[{"text":"Wait ten minutes","source":1,"quote":"ten minutes"},{"text":"Invented","source":2,"quote":"ten minutes"},{"text":"Other","source":1,"quote":"two hours"}]}"#
+        let raw = #"{"details":[{"text":"Roll back after ten minutes.","source":1,"quote":"ten minutes"},{"text":"Invented","source":2,"quote":"ten minutes"},{"text":"Other","source":1,"quote":"two hours"},{"text":"Alice approved $9000 for Friday.","source":1,"quote":"ten minutes"}]}"#
         let points = try NoteRefinement.parse(raw, evidence: [evidence])
         #expect(points.count == 1)
         #expect(points.first?.lineID == line.id)
         #expect(points.first?.time == 407)
+        let corrected = Self.line("payment", 407, "Do not roll back after ten minutes.")
+        #expect(points.first?.matches(corrected) == false)
         #expect(try NoteRefinement.parse(#"{"details":[]}"#, evidence: [evidence]).isEmpty)
         #expect(throws: (any Error).self) { try NoteRefinement.parse("invalid", evidence: [evidence]) }
     }

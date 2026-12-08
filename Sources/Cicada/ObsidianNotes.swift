@@ -135,8 +135,10 @@ actor ObsidianFiles {
             return ""
         }
         let type = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
-        guard type.isRegularFile == true, type.isSymbolicLink != true,
-              let text = String(data: try Data(contentsOf: url), encoding: .utf8) else { throw ObsidianProblem.format }
+        guard type.isRegularFile == true, type.isSymbolicLink != true else { throw ObsidianProblem.format }
+        let bytes = try Data(contentsOf: url)
+        let text = String(decoding: bytes, as: UTF8.self)
+        guard text.utf8.elementsEqual(bytes) else { throw ObsidianProblem.format }
         return text
     }
 

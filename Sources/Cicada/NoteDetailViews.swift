@@ -64,7 +64,7 @@ private struct ItemContext {
     let model: AppModel
     let present: (DetailRoute.Page) -> Void
     let failure: (String) -> Void
-    let jump: (Double) -> Void
+    let jump: (String) -> Void
 }
 
 private struct ItemContextKey: EnvironmentKey { static let defaultValue: ItemContext? = nil }
@@ -79,7 +79,7 @@ struct NoteDetailWorkspace: ViewModifier {
     @ObservedObject var model: AppModel
     @ObservedObject var commands: NoteCommands
     let session: Session
-    let jump: (Double) -> Void
+    let jump: (String) -> Void
     @State private var route: DetailRoute?
     @State private var error: String?
 
@@ -137,7 +137,7 @@ private struct NoteActionModifier: ViewModifier {
                                 ForEach(Array(batch.details.enumerated()), id: \.offset) { _, point in
                                     HStack(alignment: .firstTextBaseline) {
                                         Text(verbatim: point.text).textSelection(.enabled)
-                                        TimeLink(text: TranscriptExport.clock(point.time), t: point.time, onJump: c.jump)
+                                        TimeLink(text: TranscriptExport.clock(point.time), t: point.time, onJump: { _ in c.jump(point.lineID) })
                                     }
                                 }
                             }
@@ -158,11 +158,20 @@ private struct NoteActionModifier: ViewModifier {
     }
 
     @ViewBuilder private func actions(_ c: ItemContext, batches: [NoteDetailBatch]) -> some View {
-        let ids = Set(batches.flatMap(\.details).map(\.lineID))
-        let time = c.session.notes?.entry(position)?.3
-        let lines = c.session.lines.filter { ids.contains($0.id) || $0.t == time }
         Button(L("细化这条纪要…")) { refine(c) }
-        Button(L("查看对应原话")) { keyboardMenu = false; c.present(.source(lines)) }.disabled(lines.isEmpty)
+        Button(L("查看对应原话")) {
+            keyboardMenu = false
+            guard let (id, text, owner, time) = c.session.notes?.entry(position) else { return }
+            let anchor = NoteAnchor(id: id ?? UUID(), text: text, owner: owner, time: time)
+            let ids = Set(batches.flatMap(\.details).map(\.lineID)), session = c.session
+            Task {
+                let lines = await Task.detached(priority: .userInitiated) {
+                    let cited = session.lines.filter { ids.contains($0.id) || $0.t == time }
+                    return cited.isEmpty ? NoteRefinement.evidence(session, anchor: anchor, question: "").map(\.line) : cited
+                }.value
+                c.present(.source(lines))
+            }
+        }.disabled(c.session.lines.isEmpty)
         if let last = batches.last {
             Button(L("撤销本次采用")) {
                 keyboardMenu = false
@@ -177,7 +186,7 @@ private struct NoteActionModifier: ViewModifier {
 
 private struct NoteSourceSheet: View {
     let lines: [TranscriptLine]
-    let jump: (Double) -> Void
+    let jump: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -185,7 +194,7 @@ private struct NoteSourceSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(lines) { line in
-                        Button(TranscriptExport.clock(line.t)) { dismiss(); jump(line.t) }.buttonStyle(.link)
+                        Button(TranscriptExport.clock(line.t)) { dismiss(); jump(line.id) }.buttonStyle(.link)
                         Text(verbatim: line.shown).textSelection(.enabled)
                         if let dst = line.dst, dst != line.shown { Text(verbatim: dst).foregroundStyle(Palette.secondary).textSelection(.enabled) }
                     }
@@ -203,7 +212,7 @@ private struct NoteRefinementSheet: View {
     let anchor: NoteAnchor
     let title: String
     @State var question: String
-    let jump: (Double) -> Void
+    let jump: (String) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var candidates: [NoteDetail]?
     @State private var error: String?
@@ -246,7 +255,7 @@ private struct NoteRefinementSheet: View {
                                     if selectedLine == detail.lineID, let line = session?.lines.first(where: { $0.id == detail.lineID }) {
                                         Text(verbatim: line.shown).textSelection(.enabled)
                                         if let dst = line.dst, dst != line.shown { Text(verbatim: dst).foregroundStyle(Palette.secondary) }
-                                        Button(L("在逐字稿中查看")) { dismiss(); jump(line.t) }.buttonStyle(.link)
+                                        Button(L("在逐字稿中查看")) { dismiss(); jump(line.id) }.buttonStyle(.link)
                                     }
                                 }
                             }

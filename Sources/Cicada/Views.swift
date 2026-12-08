@@ -772,8 +772,8 @@ struct MainWindowView: View {
     @State private var matchIndex = 0
     @State private var view = "both"
     @State private var tab = "notes"
-    @State private var jumpTo: Double?
-    @State private var quoteJump: Double?
+    @State private var jumpTo: String?
+    @State private var quoteJump: String?
     @State private var detailWidth: CGFloat = 0
     @State private var pinned = false
     @FocusState private var searchFocused: Bool
@@ -1055,8 +1055,9 @@ struct MainWindowView: View {
                 } else if tab == "notes", importer.status(of: s) == nil {
                     HStack(spacing: 0) {
                         SessionNotesView(model: model, engine: model.notes, ai: model.textAI, session: s,
-                                         header: AnyView(header(s)), bar: { toTop in AnyView(pinnedBar(s, column: 600, inset: 44, toTop: toTop)) }) { t in
-                            if sideBySide { quoteJump = t } else { jumpTo = t; tab = "transcript" }
+                                         header: AnyView(header(s)), bar: { toTop in AnyView(pinnedBar(s, column: 600, inset: 44, toTop: toTop)) },
+                                         onSource: { showLine($0, besideNotes: sideBySide) }) { t in
+                            if let line = pickedLine(s, t) { showLine(line.id, besideNotes: sideBySide) }
                         }
                         if sideBySide {
                             quotes(s).frame(width: 300).padding(.trailing, 24)
@@ -1310,7 +1311,7 @@ struct MainWindowView: View {
                     let speakers = settings.speakerVoices ? SpeakerLabels.numbers(s) : [:]
                     let starts = SpeakerLabels.runStarts(s.lines, speakers)
                     ForEach(s.lines) { l in
-                        quoteRow(l, speaker: speakers[l.id], picked: quoteJump.map { t in l.id == pickedLine(s, t)?.id } ?? false,
+                        quoteRow(l, speaker: speakers[l.id], picked: quoteJump == l.id,
                                  label: settings.speakerEveryLine || starts.contains(l.id), voices: !speakers.isEmpty).id(l.id)
                     }
                 }
@@ -1318,9 +1319,8 @@ struct MainWindowView: View {
                 .padding(.vertical, 40)
             }
             .scrollIndicators(.never)
-            .onChange(of: quoteJump) { _, t in
-                guard let t, let l = pickedLine(s, t) else { return }
-                withAnimation { proxy.scrollTo(l.id, anchor: .top) }
+            .onChange(of: quoteJump) { _, id in
+                if let id { withAnimation { proxy.scrollTo(id, anchor: .top) } }
             }
             .onChange(of: s.lines.count) { _, _ in
                 if s.id == store.liveID, quoteJump == nil, let last = s.lines.last {
@@ -1333,6 +1333,10 @@ struct MainWindowView: View {
 
     private func pickedLine(_ s: Session, _ t: Double) -> TranscriptLine? {
         s.lines.first(where: { $0.t >= t - 1 }) ?? s.lines.last
+    }
+
+    private func showLine(_ id: String, besideNotes: Bool) {
+        if besideNotes { quoteJump = id } else { jumpTo = id; tab = "transcript" }
     }
 
     private func quoteRow(_ l: TranscriptLine, speaker: Int?, picked: Bool, label: Bool = true, voices: Bool = false) -> some View {
@@ -1447,7 +1451,7 @@ struct MainWindowView: View {
                 withAnimation { proxy.scrollTo(id, anchor: .center) }
             }
             .onAppear {
-                if let t = jumpTo, let l = s.lines.first(where: { $0.t >= t - 1 }) { proxy.scrollTo(l.id, anchor: .top) }
+                if let id = jumpTo { proxy.scrollTo(id, anchor: .top) }
                 else if let id = currentMatch {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { proxy.scrollTo(id, anchor: .center) }
                 }
@@ -1579,6 +1583,7 @@ struct SessionNotesView: View {
     let session: Session
     var header: AnyView = AnyView(EmptyView())
     var bar: ((@escaping () -> Void) -> AnyView)? = nil
+    let onSource: (String) -> Void
     let onJump: (Double) -> Void
     @State private var pinned = false
 
@@ -1648,7 +1653,7 @@ struct SessionNotesView: View {
         .animation(.easeOut(duration: 0.15), value: pinned)
         .onChange(of: session.id) { _, _ in pinned = false }
         }
-        .modifier(NoteDetailWorkspace(model: model, commands: model.noteCommands, session: session, jump: onJump))
+        .modifier(NoteDetailWorkspace(model: model, commands: model.noteCommands, session: session, jump: onSource))
     }
 }
 

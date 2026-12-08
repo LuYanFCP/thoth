@@ -98,6 +98,17 @@ struct FolderExportWriteTests {
         #expect(try String(contentsOf: folder.appendingPathComponent("n.md"), encoding: .utf8) == "mine")
     }
 
+    @Test func aLinkedObsidianNoteSurvivesFolderExportAndRename() throws {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let note = folder.appendingPathComponent("old.md")
+        let hand = try ObsidianBlock(id: "other", markdown: "Other meeting").merging(into: "Handwritten\n", previous: nil)
+        try Data(hand.utf8).write(to: note)
+        #expect(FolderExporter.write([job("old", old: "old.md")], to: folder, ours: ["a": "old.md"]) == [.wrote(id: "a", name: "old 2.md")])
+        #expect(try Data(contentsOf: note) == Data(hand.utf8))
+        _ = FolderExporter.write([job("renamed", old: "old.md")], to: folder, ours: ["a": "old.md"])
+        #expect(try Data(contentsOf: note) == Data(hand.utf8))
+    }
+
     @Test func renameMovesAndUnchangedSkips() throws {
         _ = FolderExporter.write([job("old")], to: folder, ours: [:])
         #expect(FolderExporter.write([job("old", old: "old.md")], to: folder, ours: ["a": "old.md"]) == [.unchanged(id: "a")])

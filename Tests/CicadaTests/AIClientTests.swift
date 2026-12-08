@@ -65,6 +65,27 @@ final class AIStub: URLProtocol, @unchecked Sendable {
         return ai
     }
 
+    @Test func noteRefinementSendsTranscriptAsUserData() async throws {
+        let ai = client()
+        var s = try FolderExportTests.session()
+        let line = NoteDetailsTests.line("ref", 85, "The rollout starts on Wednesday.")
+        s.lines = [line]
+        var notes = MeetingNotes(summary: "Rollout")
+        let selected = notes.identify(.summary)
+        let anchor = try #require(selected)
+        s.notes = notes
+        AIStub.reset(200, AIStub.chatReply(#"{"details":[{"text":"The rollout starts on Wednesday.","source":1,"quote":"on Wednesday"}]}"#))
+        let result = try await NoteRefinement.generate(session: s, anchor: anchor, question: "When?", language: "English", ai: ai)
+        #expect(result.first?.matches(line) == true)
+        let messages = try #require(AIStub.seen.last?.body["messages"] as? [[String: String]])
+        #expect(messages.first?["role"] == "system")
+        #expect(messages.first?["content"]?.contains(line.src) == false)
+        let user = try #require(messages.last?["content"])
+        let input = try #require(try? JSONSerialization.jsonObject(with: Data(user.utf8)) as? [String: Any])
+        #expect(input["question"] as? String == "When?")
+        #expect((input["sources"] as? [[String: Any]])?.first?["original"] as? String == line.src)
+    }
+
     @Test func changingCustomOriginNeverReusesTheSavedToken() async throws {
         let ai = customClient()
         let original = ai.config()

@@ -47,7 +47,8 @@ struct ObsidianNotesTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let file = root.appendingPathComponent("Journal.md"), index = root.appendingPathComponent("Links.json")
-        try Data("Handwritten\n".utf8).write(to: file)
+        let handwritten = "\u{feff}Handwritten\r\n"
+        try Data(handwritten.utf8).write(to: file)
         let disk = ObsidianFiles(index: index)
         let block = ObsidianBlock(id: "meeting", markdown: "Original")
         let preview = try await disk.preview(block, at: file, create: false)
@@ -56,7 +57,7 @@ struct ObsidianNotesTests {
         let next = ObsidianBlock(id: "meeting", markdown: "Updated")
         try await restart.sync(next)
         let stored = try String(contentsOf: file, encoding: .utf8)
-        #expect(stored.hasPrefix("Handwritten\n") && stored.contains("Updated"))
+        #expect(try Data(contentsOf: file).starts(with: Data(handwritten.utf8)) && stored.contains("Updated"))
         let changed = stored.replacingOccurrences(of: "Updated", with: "Mine")
         try Data(changed.utf8).write(to: file)
         await #expect(throws: ObsidianProblem.self) { try await restart.sync(next) }
