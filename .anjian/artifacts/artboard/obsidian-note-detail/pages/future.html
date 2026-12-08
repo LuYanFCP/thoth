@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Thoth · 会议纪要与本地笔记</title>
+  <link rel="stylesheet" href="shared/meeting.css">
+  <script src="shared/meeting.js" defer></script>
+</head>
+<body data-surface="connect" data-scope="future" data-format="expand">
+  <header class="window">
+    <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+    <img class="brand" src="shared/thoth.svg" alt="">
+    <strong>Thoth</strong><span class="divider"></span><span class="window-title">会议记录</span>
+    <span class="sample">示例工作区</span>
+  </header>
+  <div class="surface-tabs" role="group" aria-label="切换应用">
+    <button type="button" data-act="tab-meeting" aria-pressed="true">会议纪要</button>
+    <button type="button" data-act="tab-file" aria-pressed="false">Obsidian 笔记</button>
+  </div>
+  <main id="workspace" aria-label="会议工作区"><h1>北斗发布准备会</h1></main>
+  <div id="overlay"></div>
+  <div id="notice" role="status" aria-live="polite"></div>
+</body>
+</html>

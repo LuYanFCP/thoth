@@ -1,0 +1,95 @@
+{
+  "version": 1,
+  "title": "Thoth · 把纪要写进 Obsidian，按需展开一条",
+  "activePage": "try",
+  "pages": [
+    {
+      "id": "try",
+      "name": "动手试"
+    },
+    {
+      "id": "scope",
+      "name": "哪些会议同步"
+    },
+    {
+      "id": "form",
+      "name": "细节如何呈现"
+    }
+  ],
+  "boards": {
+    "walkthrough": {
+      "file": "pages/meeting.html",
+      "page": "try",
+      "x": 0,
+      "y": 0,
+      "w": 960,
+      "h": 682,
+      "title": "北斗发布准备会 · 交互原型",
+      "interactive": true
+    },
+    "chosen": {
+      "file": "pages/chosen.html",
+      "page": "scope",
+      "x": 0,
+      "y": 0,
+      "w": 920,
+      "h": 682,
+      "title": "逐场选择 · 推荐",
+      "interactive": true
+    },
+    "future": {
+      "file": "pages/future.html",
+      "page": "scope",
+      "x": 1060,
+      "y": 0,
+      "w": 920,
+      "h": 682,
+      "title": "此后结束的会议自动收录",
+      "interactive": true
+    },
+    "expand": {
+      "file": "pages/expand.html",
+      "page": "form",
+      "x": 0,
+      "y": 0,
+      "w": 920,
+      "h": 682,
+      "title": "保留原句，在下方展开 · 推荐",
+      "interactive": true
+    },
+    "replace": {
+      "file": "pages/replace.html",
+      "page": "form",
+      "x": 1060,
+      "y": 0,
+      "w": 920,
+      "h": 682,
+      "title": "预览后替换这一条",
+      "interactive": true
+    }
+  },
+  "groups": {
+    "scopes": {
+      "title": "哪种收录范围适合你的笔记？",
+      "boards": [
+        "chosen",
+        "future"
+      ],
+      "choose": true,
+      "recommend": "chosen"
+    },
+    "formats": {
+      "title": "你希望采用后的纪要怎么读？",
+      "boards": [
+        "expand",
+        "replace"
+      ],
+      "choose": true,
+      "recommend": "expand"
+    }
+  },
+  "focus": {
+    "target": "walkthrough",
+    "at": "2026-12-08T09:00:00Z"
+  }
+}
