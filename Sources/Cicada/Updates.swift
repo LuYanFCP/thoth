@@ -126,9 +126,11 @@ final class Updates: ObservableObject {
         progress = 0
         download = Task {
             do {
-                staged = try await prepare(update) { [weak self] fraction in
+                let work = try await prepare(update) { [weak self] fraction in
                     if self?.progress != nil { self?.progress = fraction }
                 }
+                guard requested != nil else { try? FileManager.default.removeItem(at: work); return }
+                staged = work
                 progress = nil
                 download = nil
                 resumeIfReady()
