@@ -113,13 +113,16 @@ class NoteItem:
     owner: str | None = None
     support: int = 0
     t: float | None = None
+    entryID: str | None = None
 
     def to_json(self) -> dict:
-        return {"text": self.text, "owner": self.owner, "support": self.support, "t": self.t}
+        return {"text": self.text, "owner": self.owner, "support": self.support, "t": self.t,
+                **({"entryID": self.entryID} if self.entryID else {})}
 
     @staticmethod
     def from_json(o: dict) -> "NoteItem":
-        return NoteItem(string(o.get("text")) or "", string(o.get("owner")), integer(o.get("support")) or 0, num(o.get("t")))
+        return NoteItem(string(o.get("text")) or "", string(o.get("owner")), integer(o.get("support")) or 0, num(o.get("t")),
+                        string(o.get("entryID")))
 
     @property
     def owner_shown(self) -> str | None:
@@ -203,13 +206,15 @@ class NoteTopic:
     points: list = field(default_factory=list)
     pointTimes: list | None = None
     fishbone: Fishbone | None = None
+    pointIDs: list | None = None
 
     def point_time(self, i: int) -> float | None:
         return self.pointTimes[i] if self.pointTimes is not None and i < len(self.pointTimes) else None
 
     def to_json(self) -> dict:
         return {"start": self.start, "title": self.title, "summary": self.summary, "points": list(self.points),
-                "pointTimes": self.pointTimes, "fishbone": self.fishbone.to_json() if self.fishbone else None}
+                "pointTimes": self.pointTimes, "fishbone": self.fishbone.to_json() if self.fishbone else None,
+                **({"pointIDs": self.pointIDs} if self.pointIDs is not None else {})}
 
     @staticmethod
     def from_json(o: dict) -> "NoteTopic":
@@ -217,7 +222,8 @@ class NoteTopic:
         return NoteTopic(start=_num(o.get("start"), 0.0), title=string(o.get("title")) or "", summary=string(o.get("summary")) or "",
                          points=[p for p in arr(o.get("points")) if isinstance(p, str)],
                          pointTimes=[num(x) for x in pt] if isinstance(pt, list) else None,
-                         fishbone=Fishbone.from_json(o["fishbone"]) if isinstance(o.get("fishbone"), dict) else None)
+                         fishbone=Fishbone.from_json(o["fishbone"]) if isinstance(o.get("fishbone"), dict) else None,
+                         pointIDs=o["pointIDs"] if isinstance(o.get("pointIDs"), list) else None)
 
 
 @dataclass
@@ -231,6 +237,7 @@ class MeetingNotes:
     covered: int = 0
     final: bool = False
     updatedAt: datetime | None = None
+    summaryID: str | None = None
 
     @property
     def is_empty(self) -> bool:
@@ -240,7 +247,8 @@ class MeetingNotes:
         return {"title": self.title, "summary": self.summary, "topics": [t.to_json() for t in self.topics],
                 "conclusions": [c.to_json() for c in self.conclusions], "todos": [t.to_json() for t in self.todos],
                 "terms": [t.to_json() for t in self.terms], "covered": self.covered, "final": self.final,
-                "updatedAt": iso_write(self.updatedAt) if self.updatedAt else None}
+                "updatedAt": iso_write(self.updatedAt) if self.updatedAt else None,
+                **({"summaryID": self.summaryID} if self.summaryID else {})}
 
     @staticmethod
     def from_json(o: dict) -> "MeetingNotes":
@@ -252,7 +260,7 @@ class MeetingNotes:
                             todos=[NoteItem.from_json(c) for c in objs("todos")],
                             terms=[NoteTerm.from_json(c) for c in objs("terms")],
                             covered=integer(o.get("covered")) or 0, final=boolean(o.get("final")) or False,
-                            updatedAt=iso_read(string(o.get("updatedAt"))))
+                            updatedAt=iso_read(string(o.get("updatedAt"))), summaryID=string(o.get("summaryID")))
 
 
 @dataclass

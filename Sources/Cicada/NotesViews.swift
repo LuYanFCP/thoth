@@ -157,6 +157,7 @@ private struct DocumentNotesView: View {
                             itemEditor(index: i + 1, todo: todo)
                         } else {
                             editable(.item(i), inset: 8) { conclusion(item, index: i + 1, todo: todo) }
+                                .noteActions(todo ? .todo(i - notes.conclusions.count) : .conclusion(i))
                         }
                     }
                 }
@@ -172,6 +173,7 @@ private struct DocumentNotesView: View {
                     summaryText.textSelection(.enabled)
                 } else {
                     editable(.summary, inset: 10, hoverFill: Palette.raised) { summaryText }
+                        .noteActions(.summary)
                 }
             }
 
@@ -416,6 +418,7 @@ private struct DocumentTopicRow: View {
                         }
                         .help(topic.pointTime(i).map { NotesEngine.clock($0) } ?? "")
                         .modifier(FadeIn(active: fresh.contains(p)))
+                        .noteActions(.point(index, i))
                     }
                     if let fish = topic.fishbone { FishboneView(fishbone: fish, onJump: onJump).padding(.top, 4) }
                     if updating {
