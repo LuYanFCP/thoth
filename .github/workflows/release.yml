@@ -1,63 +1,80 @@
 name: release
+run-name: "${{ inputs.mode || 'release' }} · ${{ inputs.tag || github.ref_name }}"
 
-# One tag, one version for every platform (VERSION), and every release builds and attaches Mac and Linux.
-# Each platform's tests run before its build, and the release is left as a draft until scripts/publish-release.sh.
 on:
   push:
     tags: ["v*.*.*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tag to build, e.g. v1.0.0"
+      mode:
+        description: Package a branch for testing or prepare a signed release draft
+        type: choice
+        options: [preview, release]
+        default: preview
         required: true
+      tag:
+        description: Existing vX.Y.Z tag for release mode (optional when running from that tag)
+        type: string
 
 permissions:
-  contents: write
-
-env:
-  TAG: ${{ inputs.tag || github.ref_name }}
+  contents: read
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      mac: ${{ steps.platforms.outputs.mac }}
-      linux: ${{ steps.platforms.outputs.linux }}
+      sha: ${{ steps.plan.outputs.sha }}
+      version: ${{ steps.plan.outputs.version }}
+      mode: ${{ steps.plan.outputs.mode }}
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
-      - name: Check the tag matches VERSION
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          MODE: ${{ github.event_name == 'push' && 'release' || inputs.mode }}
+          TAG: ${{ inputs.tag }}
         run: |
-          VERSION=$(tr -d '[:space:]' < VERSION)
-          [[ "v$VERSION" == "$TAG" ]] || { echo "tag $TAG != VERSION $VERSION"; exit 1; }
-      - id: platforms
-        name: Platforms in this release
-        run: |
-          shipped=$(scripts/release_platforms.sh "${TAG#v}")
-          echo "$shipped"
-          grep -qxE "mac|linux" <<< "$shipped" || { echo "nothing to build"; exit 1; }
-          for p in mac linux; do
-            grep -qx "$p" <<< "$shipped" && echo "$p=true" >> "$GITHUB_OUTPUT" || echo "$p=false" >> "$GITHUB_OUTPUT"
-          done
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          case "$MODE" in
+            preview) [[ -z "$TAG" ]] || { echo "::error::Choose a branch for preview and leave tag empty"; exit 1; } ;;
+            release)
+              [[ "$GITHUB_REF_TYPE" == tag || "$GITHUB_REF" == refs/heads/main ]] || { echo "::error::Start a release from main or its tag"; exit 1; }
+              tag=${TAG:-$GITHUB_REF_NAME}
+              [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Choose an existing vX.Y.Z tag"; exit 1; }
+              sha=$(git rev-parse --verify "refs/tags/$tag^{commit}")
+              git merge-base --is-ancestor "$sha" origin/main
+              [[ "$tag" == "v$(git show "$sha:VERSION")" ]] || { echo "::error::Tag must match VERSION"; exit 1; } ;;
+            *) exit 1 ;;
+          esac
+          version=$(git show "$sha:VERSION")
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          printf 'mode=%s\nsha=%s\nversion=%s\n' "$MODE" "$sha" "$version" >> "$GITHUB_OUTPUT"
 
   mac:
     needs: plan
-    if: needs.plan.outputs.mac == 'true'
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.plan.outputs.sha }}
       - name: Unit tests
         run: scripts/test.sh
       - name: Signing identity
+        if: needs.plan.outputs.mode == 'release'
         env:
           MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
           MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
           NOTARY_KEY_P8_BASE64: ${{ secrets.NOTARY_KEY_P8_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
         run: |
-          [[ -n "$MAC_CERT_P12_BASE64" && -n "$NOTARY_KEY_P8_BASE64" ]] || { echo "::error::missing Mac signing secrets"; exit 1; }
+          set -eu
+          for name in MAC_CERT_P12_BASE64 MAC_CERT_PASSWORD NOTARY_KEY_P8_BASE64 NOTARY_KEY_ID NOTARY_ISSUER; do
+            [[ -n "${!name}" ]] || { echo "::error::Missing Mac signing or notarization credential: $name"; exit 1; }
+          done
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           KEYCHAIN_PASSWORD=$(openssl rand -base64 24)
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
@@ -66,7 +83,7 @@ jobs:
           base64 --decode <<< "$MAC_CERT_P12_BASE64" > "$RUNNER_TEMP/cert.p12"
           security import "$RUNNER_TEMP/cert.p12" -k "$KEYCHAIN" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign
           rm "$RUNNER_TEMP/cert.p12"
-          curl -fsSL -o "$RUNNER_TEMP/devidg2.der" http://certs.apple.com/devidg2.der
+          curl -fsSL -o "$RUNNER_TEMP/devidg2.der" https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer
           security import "$RUNNER_TEMP/devidg2.der" -k "$KEYCHAIN" || true
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" >/dev/null
           security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
@@ -75,25 +92,42 @@ jobs:
           echo "SIGN_IDENTITY=$IDENTITY" >> "$GITHUB_ENV"
           base64 --decode <<< "$NOTARY_KEY_P8_BASE64" > "$RUNNER_TEMP/notary.p8"
           echo "NOTARY_KEY=$RUNNER_TEMP/notary.p8" >> "$GITHUB_ENV"
+      - name: Build preview packages
+        if: needs.plan.outputs.mode == 'preview'
+        run: scripts/package.sh
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
       - name: Build, sign, notarize and package
+        if: needs.plan.outputs.mode == 'release'
         run: scripts/package.sh
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
           NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER_ID }}
-      - name: Check Gatekeeper accepts the packages
+      - name: Check Gatekeeper accepts both installers and in-app updates
+        if: needs.plan.outputs.mode == 'release'
         run: |
-          for f in build/Thoth-*.dmg; do spctl -a -t open --context context:primary-signature -v "$f"; done
+          for f in build/Thoth-*.dmg; do
+            xcrun stapler validate "$f"
+            spctl -a -t open --context context:primary-signature -v "$f"
+          done
+          for f in build/Thoth-*.zip; do
+            stage=$(mktemp -d)
+            ditto -x -k "$f" "$stage"
+            codesign --verify --deep --strict "$stage/Thoth.app"
+            xcrun stapler validate "$stage/Thoth.app"
+            spctl -a -t execute -v "$stage/Thoth.app"
+          done
       - uses: actions/upload-artifact@v4
         with:
-          name: mac
+          name: packages-mac
+          if-no-files-found: error
           path: |
             build/Thoth-*.dmg
             build/Thoth-*.zip
 
   linux-native:
     needs: plan
-    if: needs.plan.outputs.linux == 'true'
     strategy:
       matrix:
         runner: [ubuntu-22.04, ubuntu-22.04-arm]
@@ -101,7 +135,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.plan.outputs.sha }}
       - run: linux/native/build.sh
       - uses: actions/upload-artifact@v4
         with:
@@ -110,22 +144,23 @@ jobs:
 
   linux:
     needs: [plan, linux-native]
-    if: needs.plan.outputs.linux == 'true'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
           pattern: voice-*
           path: linux/native/out
           merge-multiple: true
       - name: Build
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ffmpeg
           linux/scripts/build.sh
-          mkdir -p dist && cp linux/build/thoth-linux-*.tar.gz "dist/Thoth-${TAG#v}-Linux.tar.gz"
+          mkdir -p dist && cp linux/build/thoth-linux-*.tar.gz "dist/Thoth-$VERSION-Linux.tar.gz"
       - name: Desktop libraries
         run: sudo apt-get install -y -q python3-gi gir1.2-gtk-3.0 gir1.2-ayatanaappindicator3-0.1 libpulse0 pulseaudio pulseaudio-utils xvfb
       - name: Install
@@ -133,6 +168,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/install" && tar -xzf dist/*.tar.gz -C "$RUNNER_TEMP/install"
           sh "$RUNNER_TEMP/install/thoth-linux/install.sh"
           test -x ~/.local/lib/thoth/bin/thoth
+          test -f ~/.local/lib/thoth/lib/libcicada-voice-x86_64.so
+          test -f ~/.local/lib/thoth/lib/libcicada-voice-aarch64.so
       - name: Unit tests against the shipped voiceprint library
         working-directory: linux
         run: |
@@ -148,36 +185,78 @@ jobs:
           SMOKE_VOICES=1 xvfb-run -a ~/.local/lib/thoth/bin/smoke.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: linux
+          name: packages-linux
+          if-no-files-found: error
           path: dist/*.tar.gz
 
-  publish:
+  bundle:
     needs: [plan, mac, linux]
-    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ needs.plan.outputs.sha }}
       - uses: actions/download-artifact@v4
         with:
+          pattern: packages-*
           path: dist
           merge-multiple: true
-      - name: Publish the release
+      - name: Check every desktop package and generate the download manifest
+        env:
+          VERSION: ${{ needs.plan.outputs.version }}
         run: |
-          rm -f dist/libcicada-voice-*.so
-          (cd dist && sha256sum -- * > checksums.txt)
-          cat dist/checksums.txt
-          scripts/release_notes.sh "${TAG#v}" > notes.md
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --clobber
-            gh release edit "$TAG" --notes-file notes.md
-          else
-            gh release create "$TAG" dist/* --draft --title "Thoth ${TAG#v}" --notes-file notes.md
-            echo "::notice::Draft $TAG is ready: try its files, then scripts/publish-release.sh ${TAG#v}"
-          fi
+          cd dist
+          bash ../scripts/release-assets.sh "$VERSION" > "$RUNNER_TEMP/assets"
+          while IFS= read -r file; do
+            test -s "$file"
+            sha256sum -- "$file"
+          done < "$RUNNER_TEMP/assets" > checksums.txt
+          sha256sum --check checksums.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: thoth-${{ needs.plan.outputs.mode }}-${{ needs.plan.outputs.version }}
+          path: dist/
+          if-no-files-found: error
+
+  draft:
+    needs: [plan, bundle]
+    if: needs.plan.outputs.mode == 'release'
+    concurrency: draft-v${{ needs.plan.outputs.version }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: thoth-release-${{ needs.plan.outputs.version }}
+          path: dist
+      - name: Attach verified packages to the signed release draft
         env:
           GH_TOKEN: ${{ github.token }}
-          PLATFORMS: >-
-            ${{ needs.plan.outputs.mac == 'true' && 'mac' || '' }}
-            ${{ needs.plan.outputs.linux == 'true' && 'linux' || '' }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.plan.outputs.version }}
+          PLATFORMS: mac linux
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          git fetch origin "refs/tags/$tag"
+          [[ "$(git rev-parse 'FETCH_HEAD^{commit}')" == "$(git rev-parse HEAD)" ]]
+          (cd dist && sha256sum --check checksums.txt)
+          if ! gh release view "$tag" --json isDraft > /dev/null 2>&1; then
+            scripts/release_notes.sh "$VERSION" > "$RUNNER_TEMP/notes.md"
+            gh release create "$tag" --verify-tag --draft --title "Thoth $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]] || { echo "::error::This release is already public"; exit 1; }
+          gh release view "$tag" --json assets --jq '.assets[] | [.name, .digest] | @tsv' > "$RUNNER_TEMP/uploaded"
+          for file in dist/*; do
+            digest=$(awk -v name="${file##*/}" '$1==name {print $2}' "$RUNNER_TEMP/uploaded")
+            if [[ -n "$digest" ]]; then
+              [[ "$digest" == "sha256:$(sha256sum "$file" | cut -d' ' -f1)" ]] || { echo "::error::Draft contains a different ${file##*/}"; exit 1; }
+            else
+              gh release upload "$tag" "$file"
+            fi
+          done
+          echo "Signed draft $tag is ready for review under Releases." >> "$GITHUB_STEP_SUMMARY"

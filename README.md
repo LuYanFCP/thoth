@@ -47,7 +47,9 @@ In meetings or livestreams, Thoth gives you live bilingual subtitles and writes 
 | Linux | Ubuntu 22.04 / 24.04 desktop | Requires a configured audio model; the notes window is visible in screen sharing; see [linux/](linux/README.md) |
 | iPhone / iPad | iOS / iPadOS 26+ | Public beta on TestFlight. On-device recognition (works without a key); listens to the room, and to other apps through a screen broadcast; face-to-face interpreting; see [below](#iphone-and-ipad) |
 
-Installers are available on [the download page](https://thoth.0xnullpath.work/en/download/) and [Releases](https://github.com/wquguru/cicada/releases). The iPhone and iPad app installs from [TestFlight](https://testflight.apple.com/join/6qzpqJQf). Every platform shares the same version number and meeting record format. The sections below use the Mac app to walk through the features.
+Installers are available on [the download page](https://thoth.0xnullpath.work/en/download/) and [Releases](https://github.com/LuYanFCP/thoth/releases). The iPhone and iPad app installs from [TestFlight](https://testflight.apple.com/join/6qzpqJQf). Every platform shares the same version number and meeting record format. The sections below use the Mac app to walk through the features.
+
+On Mac and Linux, select **Install after meeting** in the app to update when the recording and notes have been saved. When Thoth is idle, choose **Install and reopen**. If your installed copy still checks the Cicada repository, install the first Thoth release manually once.
 
 ## Features
 
@@ -115,7 +117,7 @@ The Mac app only asks for a permission when you use the corresponding feature, a
 | Input Monitoring | Detects the right `⌥` key (doesn't block or log other keys) | Switch to a `⌃`/`⌘` shortcut to skip this permission |
 | Administrator password | Installs the BlackHole 2ch virtual microphone (asked once) | The other side can't hear interpreting; everything else works |
 
-- **Transparent networking**: Only connects to the internet for translation (`translate.googleapis.com`), your configured AI service (such as `api.example.com`), downloading the Apple-notarized BlackHole driver (verified against SHA-256), fetching the built-in engine's speech model from Hugging Face when you click download (through the mirror `hf-mirror.com` when it can't be reached; verified against SHA-256 too), and checking GitHub once a day for updates. No analytics, no tracking, and no server of our own.
+- **Transparent networking**: Only connects to the internet for translation (`translate.googleapis.com`), your configured AI service (such as `api.example.com`), downloading the Apple-notarized BlackHole driver (verified against SHA-256), fetching the built-in engine's speech model from Hugging Face when you click download (through the mirror `hf-mirror.com` when it can't be reached; verified against SHA-256 too), and checking GitHub periodically for updates. No analytics, no tracking, and no server of our own.
 - **Local storage**: Records and recordings live in `~/Library/Application Support/Thoth`. Your API keys are readable only by your current system account and excluded from Time Machine and logs.
 - **Hidden from screen capture**: On Mac, screen sharing, screen recordings, and screenshots cannot capture the notes window. You can manually turn on **Show in screen sharing** when recording a demo.
 
@@ -158,7 +160,7 @@ Then under **Per-feature services › Speech recognition**, choose **Your servic
 
 ## Requirements & Installation
 
-Installers are on the [Releases page](https://github.com/wquguru/cicada/releases/latest) and [the website](https://thoth.0xnullpath.work), and you can verify SHA-256 checksums against `checksums.txt` in Releases. If you run into questions, reach out to the author [@wquguru](https://x.com/wquguru) on X.
+Installers are on the [Releases page](https://github.com/LuYanFCP/thoth/releases) and [the website](https://thoth.0xnullpath.work), and you can verify SHA-256 checksums against `checksums.txt` in Releases. If you run into questions, reach out to the author [@wquguru](https://x.com/wquguru) on X.
 
 ### Mac
 

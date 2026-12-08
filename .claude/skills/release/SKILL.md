@@ -78,6 +78,12 @@ Smoke check: onboarding, sample meeting, one AI service with a good key, End Mee
 - Update `README*.md` (4 languages) and `site/i18n` for new features.
 - Polish the new Chinese copy once it's all in: `scripts/polish-copy.py changelog` (the undated entry) and `scripts/polish-copy.py readme v<last>` (`README.zh-CN.md` sections changed since the last tag, retranslated into `README.md` (English) and ja/ko). Only this release's copy, never the released entries. Read the diff: put back any symptom or condition it dropped, then `python3 scripts/site.py` and one `docs:` commit. If ZenMux refuses (`ZENMUX_API_KEY` missing or out of credit), skip it and say so in the report.
 
+## Desktop packaging on GitHub
+
+In **Actions › release › Run workflow**, choose a branch and keep **preview** to test all five desktop packages before setting up Apple credentials. Download `thoth-preview-<version>` from the run. Preview uses ad hoc Mac signing. It creates no Git tag or Release.
+
+For a production draft, configure `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `NOTARY_KEY_P8_BASE64`, `NOTARY_KEY_ID`, and `NOTARY_ISSUER_ID` under repository Actions secrets. Use your own Developer ID Application certificate and App Store Connect notarization key. Pushing a version tag from `scripts/release.sh` starts the signed build. To rerun it, choose **release** from **main** and enter the existing tag that matches `VERSION`. The workflow verifies both Mac architectures with Gatekeeper, builds the Linux package, and attaches the packages and SHA-256 manifest to a draft. After checking the draft, publish it under **Releases**. Installed apps see it on their next update check.
+
 ## 2. Draft
 
 - `scripts/release.sh <x.y.z>` from the worktree (clean tree with `origin/main` in HEAD; fails without the undated `site/changelog.json` entry). If the push is rejected it undoes the commit and tag: rebase and run it again.
@@ -87,11 +93,11 @@ Smoke check: onboarding, sample meeting, one AI service with a good key, End Mee
 ## 3. Check the draft
 
 - The draft's own files over the last published version, on the platforms the plan names (always the Mac): same bundle id / requirement, settings and records kept, the update check doesn't offer the draft. Mac: on this Mac, replay the last published updater's steps on the draft zip (SHA-256, `ditto`, bundle id and version, `LSMinimumSystemVersion`, `codesign --verify --deep --strict`, `codesign -d -r-` unchanged), then open it.
-- Any bug: recut. Its Chinese item goes into the now dated `site/changelog.json` entry for this version. `gh release delete v<x.y.z> -R wquguru/cicada --yes`, `git push --delete origin v<x.y.z>`, `git tag -d v<x.y.z>`; commit the fix, re-verify it, run `scripts/release.sh <x.y.z>` again (same version: drafts are never public). If it can't be fixed, leave the draft and report.
+- Any bug: recut. Its Chinese item goes into the now dated `site/changelog.json` entry for this version. `gh release delete v<x.y.z> -R LuYanFCP/thoth --yes`, `git push --delete origin v<x.y.z>`, `git tag -d v<x.y.z>`; commit the fix, re-verify it, run `scripts/release.sh <x.y.z>` again (same version: drafts are never public). If it can't be fixed, leave the draft and report.
 
 ## 4. Publish (only if the gate holds)
 
-- `echo y | scripts/publish-release.sh <x.y.z>`, then `scripts/deploy-site.sh` from the release worktree. Neither commits. `gh api repos/wquguru/cicada/releases/latest -q .tag_name` must be the new tag.
+- `echo y | scripts/publish-release.sh <x.y.z>`, then `scripts/deploy-site.sh` from the release worktree. Neither commits. `gh api repos/LuYanFCP/thoth/releases/latest -q .tag_name` must be the new tag.
 - iOS from the tag: `ios/scripts/testflight.sh` (build number = commit count), then `ios/tools/beta.py <build>` with an App Manager key (`ASC_KEY_ID`/`ASC_KEY_PATH` of the admin key in `~/.cicada-signing`): it waits for processing, writes What to Test from `site/changelog.json`, adds the build to the Public group and submits it to Beta App Review. Review takes up to a day; the public link keeps serving the last approved build meanwhile.
 - Real in-app update from the previous version: on every platform when the updater, installer or signing changed (Windows: tray dot; Linux: tray; Android: update check). The Mac's real in-app update is skipped while there is no macOS VM: the draft check stands in, and the report says so.
 - If the update is broken: `gh release edit v<prev> --latest`, `gh release edit v<x.y.z> --draft=true`, fix, recut. Once a published version was downloaded, fix in the next patch instead.

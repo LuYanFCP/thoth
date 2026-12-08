@@ -47,7 +47,9 @@
 | Linux | Ubuntu 22.04 / 24.04 桌面版 | 需配置音频模型；纪要窗会被屏幕共享看到，见 [linux/](linux/README.md) |
 | iPhone / iPad | iOS / iPadOS 26+ | TestFlight 公开测试。本机识别（不填 key 也能用）；用麦克风听现场，也能通过屏幕广播听其他 app；面对面互译，见[下文](#iphone-和-ipad) |
 
-安装包都在 [官网下载页](https://thoth.0xnullpath.work/download/) 和 [Releases](https://github.com/wquguru/cicada/releases)。iPhone 和 iPad 版从 [TestFlight](https://testflight.apple.com/join/6qzpqJQf) 安装。各平台共用版本号和会议记录格式，下面以 Mac 版为例说明功能。
+安装包都在 [官网下载页](https://thoth.0xnullpath.work/download/) 和 [Releases](https://github.com/LuYanFCP/thoth/releases)。iPhone 和 iPad 版从 [TestFlight](https://testflight.apple.com/join/6qzpqJQf) 安装。各平台共用版本号和会议记录格式，下面以 Mac 版为例说明功能。
+
+Mac 和 Linux 在会议中可以点 **会后安装**。录音和纪要保存后，Thoth 会安装更新并重新打开。空闲时可点 **安装并重新打开**。如果旧版仍去 Cicada 仓库查更新，首次请从 Thoth 的 Releases 手动安装。
 
 ## 主要功能
 
@@ -115,7 +117,7 @@ Mac 版用到什么功能才要什么权限，拒了也不耽误别的功能：
 | 输入监控 | 检测右 `⌥` 按键（不拦截、不记别的键） | 改用 `⌃`/`⌘` 组合键就不用给 |
 | 管理员密码 | 安装虚拟麦克风 BlackHole 2ch（只问一次） | 对方听不到同传，别的照常 |
 
-- **联网透明**：只有翻译（`translate.googleapis.com`）、你配的 AI 服务（如 `api.example.com`）、下载苹果公证的 BlackHole 驱动（会核对 SHA-256）、你点下载时从 Hugging Face（连不上时走镜像 `hf-mirror.com`）取内置引擎的语音模型（同样核对 SHA-256）和每天去 GitHub 查更新会联网。无统计、无埋点，也没有我们自己的服务器。
+- **联网透明**：只有翻译（`translate.googleapis.com`）、你配的 AI 服务（如 `api.example.com`）、下载苹果公证的 BlackHole 驱动（会核对 SHA-256）、你点下载时从 Hugging Face（连不上时走镜像 `hf-mirror.com`）取内置引擎的语音模型（同样核对 SHA-256）和定期去 GitHub 查更新会联网。无统计、无埋点，也没有我们自己的服务器。
 - **数据存本机**：记录和录音存在 `~/Library/Application Support/Thoth`。API key 只有当前系统账户能读，不进 Time Machine 和日志。
 - **防录屏**：Mac 上共享屏幕、录屏和截图都拍不到纪要窗口。要录演示可以手动打开“共享屏幕时让对方看到”。
 
@@ -158,7 +160,7 @@ mlx_audio.server --port 8000
 
 ## 系统要求与安装
 
-安装包都在 [Releases 页面](https://github.com/wquguru/cicada/releases/latest) 或 [官网](https://thoth.0xnullpath.work)，可用 Releases 里的 `checksums.txt` 核对 SHA-256。有问题可以去 X 找作者 [@wquguru](https://x.com/wquguru)。
+安装包都在 [Releases 页面](https://github.com/LuYanFCP/thoth/releases) 或 [官网](https://thoth.0xnullpath.work)，可用 Releases 里的 `checksums.txt` 核对 SHA-256。有问题可以去 X 找作者 [@wquguru](https://x.com/wquguru)。
 
 ### Mac
 

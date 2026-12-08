@@ -217,7 +217,7 @@
   "f_tm": "記載のアプリ名は各所有者の商標であり、互換性の説明のためにのみ使用しています。Thoth はそれらと提携・関係していません。",
   "privacy_h": "権限とプライバシー",
   "privacy_link": "各権限の説明 →",
-  "privacy_url": "https://github.com/wquguru/cicada/blob/main/README.md#privacy--permissions",
+  "privacy_url": "https://github.com/LuYanFCP/thoth/blob/main/README.md#privacy--permissions",
   "p1_small": "ローカル",
   "p1_h": "どこで音声を認識するか",
   "p1_p": "Apple シリコン、iPhone、iPad は既定で端末内認識を使います。Intel Mac と Linux は設定した認識サービスに音声を送信します。リモート音声理解には通訳を依頼した音声が送られます。録音と会議記録は端末に保存されます。",

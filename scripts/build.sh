@@ -47,7 +47,15 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 ID=$(/usr/libexec/PlistBuddy -c "Print CFBundleIdentifier" "$PLIST")
 SIGN_FLAGS=(--sign -)
 if [[ -n "${SIGN_IDENTITY:-}" ]]; then
-  SIGN_FLAGS=(--sign "$SIGN_IDENTITY" --options runtime --timestamp --entitlements Resources/Cicada.entitlements)
+  SIGN_FLAGS=(--sign "$SIGN_IDENTITY" --options runtime --timestamp)
+  engine="$APP/Contents/Resources/engine"
+  if [[ -x "$engine/qwen3_asr_server" ]]; then
+    for binary in "$engine"/*.dylib "$engine/qwen3_asr_server"; do
+      codesign --force "${SIGN_FLAGS[@]}" "$binary"
+      codesign --verify --strict "$binary"
+    done
+  fi
+  SIGN_FLAGS+=(--entitlements Resources/Cicada.entitlements)
 fi
 codesign --force "${SIGN_FLAGS[@]}" --requirements "=designated => identifier \"$ID\"" "$APP" >/dev/null
 echo "Built $APP ($ID, signed by ${SIGN_IDENTITY:-ad hoc})"

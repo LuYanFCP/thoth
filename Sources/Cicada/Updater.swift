@@ -45,11 +45,13 @@ enum Updater {
             try await run("/usr/bin/codesign", "--verify", "--deep", "--strict", newApp.path)
             if !DevBuild.isDev {
                 var requirement = "=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists"
-                var code: SecCode?
+                var code: SecStaticCode?
                 var info: CFDictionary?
-                if SecCodeCopySelf([], &code) == errSecSuccess, let code,
-                   SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
-                   let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String {
+                guard SecStaticCodeCreateWithPath(app as CFURL, [], &code) == errSecSuccess, let code,
+                      SecCodeCopySigningInformation(code, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess else {
+                    throw Failure(L("更新包无效"))
+                }
+                if let team = (info as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String {
                     requirement += " and certificate leaf[subject.OU] = \"\(team)\""
                 }
                 try await run("/usr/bin/codesign", "--verify", "-R", requirement, newApp.path)
