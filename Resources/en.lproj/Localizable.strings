@@ -1681,7 +1681,7 @@
 "请先在设置中配置纪要服务。" = "Set up the notes service in Settings first.";
 "修改发言人…" = "Change Speaker…";
 "修改发言人" = "Change Speaker";
-"同时修改本场同一声音的其他发言" = "Also change the other lines with this voice in this meeting";
+"同时修改本场同一声音的其他发言" = "Rename all lines with this voice";
 "给这句发言填写正确的名字。" = "Enter the name of the person who said this line.";
 "发言人已改为 %@" = "Speaker changed to %@";
 "更新纪要" = "Update Notes";
