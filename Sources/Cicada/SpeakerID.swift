@@ -271,6 +271,12 @@ enum SpeakerLabels {
         return out
     }
 
+    static func manualName(_ line: TranscriptLine, in session: Session) -> String? {
+        guard line.speaker == "them", let voice = line.voice, let name = session.voiceNames?[String(voice)],
+              !name.isEmpty else { return nil }
+        return name
+    }
+
 
     static func guessed(_ s: Session) -> [Int: VoiceGuess] {
         var out: [Int: VoiceGuess] = [:]
@@ -292,22 +298,29 @@ enum SpeakerLabels {
 
     static func label(_ number: Int, _ names: [Int: String]) -> String { names[number] ?? L("说话人 \(number)") }
 
+    static let placeholderPrefix = #"(?:说话人\s*|Speaker\s+|話者\s*|화자\s*)"#
+    private static let placeholder = try! NSRegularExpression(pattern: placeholderPrefix + #"([0-9]+)"#)
+
+    static func placeholderNumber(_ text: String) -> Int? {
+        let range = NSRange(text.startIndex..., in: text)
+        guard let match = placeholder.firstMatch(in: text, range: range), match.range == range else { return nil }
+        return Int((text as NSString).substring(with: match.range(at: 1)))
+    }
+
     static func named(_ notes: MeetingNotes, _ names: [Int: String]) -> MeetingNotes {
         guard !names.isEmpty else { return notes }
-        func swap(_ text: String) -> String {
-            guard text.contains("说话人") || text.contains("Speaker") else { return text }
-            var out = text
-            for (n, name) in names.sorted(by: { $0.key > $1.key }) {
-                for form in ["说话人 \(n)", "说话人\(n)", "Speaker \(n)"] { out = out.replacingOccurrences(of: form, with: name) }
+        return notes.mappingText { text in
+            let original = text as NSString
+            let matches = placeholder.matches(in: text, range: NSRange(location: 0, length: original.length))
+            guard !matches.isEmpty else { return text }
+            let result = NSMutableString(string: text)
+            for match in matches.reversed() {
+                if let number = Int(original.substring(with: match.range(at: 1))), let name = names[number] {
+                    result.replaceCharacters(in: match.range, with: name)
+                }
             }
-            return out
+            return result as String
         }
-        var n = notes
-        n.summary = swap(n.summary)
-        n.topics = n.topics.map { t in var t = t; t.title = swap(t.title); t.summary = swap(t.summary); t.points = t.points.map(swap); return t }
-        n.conclusions = n.conclusions.map { var i = $0; i.text = swap(i.text); i.owner = i.owner.map(swap); return i }
-        n.todos = n.todos.map { var i = $0; i.text = swap(i.text); i.owner = i.owner.map(swap); return i }
-        return n
     }
 
     static func shownCount(_ lines: [TranscriptLine]) -> Int { Set(numbers(lines).values).count }

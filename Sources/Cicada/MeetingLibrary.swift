@@ -82,7 +82,7 @@ struct MeetingLibrary {
             var row: [String: Any] = ["id": line.id, "t": line.t, "speaker": line.speaker, "src": line.shown,
                                       "srcLang": line.srcLang, "dstLang": line.dstLang]
             row["dst"] = line.dst
-            row["speakerName"] = TranscriptExport.speakerName(line, numbers, names)
+            row["speakerName"] = SpeakerLabels.manualName(line, in: s) ?? TranscriptExport.speakerName(line, numbers, names)
             return row
         }
         var result: [String: Any] = ["id": id, "title": s.displayTitle, "lines": lines]

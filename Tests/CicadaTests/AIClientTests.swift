@@ -65,6 +65,33 @@ final class AIStub: URLProtocol, @unchecked Sendable {
         return ai
     }
 
+    @Test func regeneratingUsesConfirmedSpeakersAndOnlySavesAnAcceptedDraft() async throws {
+        let ai = client()
+        let store = SessionStore(root: folder.appendingPathComponent("meetings"))
+        let id = store.begin().id
+        var line = NoteDetailsTests.line("r", 8, "I'll ship it.")
+        line.speaker = "them"
+        line.voice = 4
+        store.append(line)
+        store.setVoiceProfile(id, voice: 4, ref: VoiceProfileRef(id: UUID(), name: "Wrong Name", similarity: 1))
+        store.setVoiceName(id, voice: 4, "Taylor")
+        store.setNotes(id, MeetingNotes(summary: "Old wording by Wrong Name"))
+        store.end()
+        let source = try #require(store.session(id))
+        let engine = NotesEngine(ai: ai, store: store)
+        engine.language = { _ in "English" }
+        AIStub.reset(200, AIStub.chatReply(#"{"summary":"Taylor will ship it.","topics":[]}"#))
+        let draft = try await engine.regeneratedNotes(for: source)
+        #expect(draft.summary == "Taylor will ship it." && draft.covered == 1 && draft.final)
+        let messages = try #require(AIStub.seen.last?.body["messages"] as? [[String: String]])
+        let prompt = messages.compactMap { $0["content"] }.joined()
+        #expect(prompt.contains("00:08 Taylor]") && !prompt.contains("Wrong Name"))
+        #expect(store.session(id)?.notes == source.notes)
+        AIStub.reset(200, AIStub.chatReply("{}"))
+        await #expect(throws: (any Error).self) { try await engine.regeneratedNotes(for: source) }
+        #expect(store.session(id)?.notes == source.notes)
+    }
+
     @Test func noteRefinementSendsTranscriptAsUserData() async throws {
         let ai = client()
         var s = try FolderExportTests.session()
