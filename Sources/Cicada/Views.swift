@@ -832,6 +832,9 @@ struct MainWindowView: View {
         }
         .background(Color.white.ignoresSafeArea())
         .background(Button("") { searchFocused = true }.keyboardShortcut("f").opacity(0))
+        .sheet(item: $model.noteRevision) { request in
+            NoteRevisionSheet(model: model, request: request)
+        }
         .dropDestination(for: URL.self) { urls, _ in
             let files = urls.filter(FileImporter.importable)
             guard !files.isEmpty else { return false }
@@ -1179,6 +1182,15 @@ struct MainWindowView: View {
                 .buttonStyle(.plain)
                 .help(showQuotes ? L("收起原话") : L("在纪要旁显示原话"))
             }
+            if active == "notes", model.canReviseNotes(s) {
+                Menu {
+                    Button(L("重新生成纪要…")) { model.openNoteRevision(s, mode: .generate) }
+                    Button(L("替换纪要中的人名…")) { model.openNoteRevision(s, mode: .name) }
+                } label: {
+                    Label(L("更新纪要"), systemImage: "arrow.triangle.2.circlepath").font(.system(size: 13))
+                }
+                .menuStyle(.button).buttonStyle(.plain).fixedSize()
+            }
             if s.hasAudio, store.liveID != s.id, importer.status(of: s) == nil {
                 Menu {
                     ForEach(sourceLanguages, id: \.locale) { lang in
@@ -1386,9 +1398,13 @@ struct MainWindowView: View {
                             .padding(.bottom, 10)
                     }
                     ForEach(s.lines) { l in
-                        lineRow(l, speaker: speakers[l.id], label: speakers.isEmpty || settings.speakerEveryLine || starts.contains(l.id), voices: !speakers.isEmpty, place: both, in: s,
+                        lineRow(l, speaker: speakers[l.id], label: speakers.isEmpty || settings.speakerEveryLine || starts.contains(l.id)
+                                || (speakers[l.id] == nil && SpeakerLabels.manualName(l, in: s) != nil), voices: !speakers.isEmpty, place: both, in: s,
                                 current: l.id == playingLine, terms: terms, found: l.id == found)
                             .contextMenu {
+                                if l.speaker == "them", s.endedAt != nil, s.importing != true, s.id != store.liveID {
+                                    Button(L("修改发言人…")) { model.editLineSpeaker(s, line: l) }
+                                }
                                 Button(L("改这句…")) { editingStart = l.shown; editingLine = l.id }
                                 if !speakers.isEmpty, l.speaker == "them" { assignMenu(s, l, voices) }
                             }
@@ -1485,38 +1501,30 @@ struct MainWindowView: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
                     if !label {
-                    } else if voices, !me, let s = shownSession {
+                    } else if !me, let s = shownSession, (s.endedAt != nil && s.importing != true) || voices || l.voice != nil {
                         Menu {
-                            if let v = l.voice {
+                            if s.endedAt != nil, s.id != model.store.liveID, s.importing != true {
+                                Button(L("修改发言人…")) { model.editLineSpeaker(s, line: l) }
+                            } else if let v = l.voice {
                                 Button(L("标记人名…")) { model.promptSpeakerName(session: s.id, voice: v) }
-                                if model.settings.speakerMemory, s.id != model.store.liveID {
-                                    Button(L("记住这个声音…")) { model.rememberSpeaker(session: s.id, voice: v) }
-                                }
-                                Divider()
                             }
-                            assignMenu(s, l, SpeakerLabels.voiceNumbers(s))
+                            if let v = l.voice, model.settings.speakerMemory, s.id != model.store.liveID {
+                                Button(L("记住这个声音…")) { model.rememberSpeaker(session: s.id, voice: v) }
+                            }
+                            if voices {
+                                Divider()
+                                assignMenu(s, l, SpeakerLabels.voiceNumbers(s))
+                            }
                         } label: {
-                            if let speaker { SpeakerTag(number: speaker) } else { UnknownSpeakerTag() }
+                            if let speaker { SpeakerTag(number: speaker) }
+                            else if let name = SpeakerLabels.manualName(l, in: s) {
+                                Text(verbatim: name).font(.system(size: 11, weight: .semibold))
+                            } else if voices { UnknownSpeakerTag() }
+                            else { Text("对方").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary) }
                         }
                         .menuStyle(.borderlessButton).menuIndicator(.visible).fixedSize()
                         .help(L("这句是谁说的"))
                     } else if let speaker { SpeakerTag(number: speaker) }
-                    else if let s = shownSession, let v = l.voice {
-                        Menu {
-                            Button(L("标记人名…")) { model.promptSpeakerName(session: s.id, voice: v) }
-                            if model.settings.speakerMemory, s.id != model.store.liveID {
-                                Button(L("记住这个声音…")) { model.rememberSpeaker(session: s.id, voice: v) }
-                            }
-                        } label: {
-                            HStack(spacing: 3) {
-                                Text("对方").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
-                                Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold)).foregroundStyle(Palette.tertiary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                        .help(L("标记这个人叫什么"))
-                    }
                     else if shownSession?.sourceFile == nil {
                         if me { MeTag() } else {
                             Text("对方").font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.secondary)
@@ -1544,15 +1552,22 @@ struct MainWindowView: View {
                         let fixed = (l.fixes ?? []).filter(\.applied).map { (l.id, $0) }
                         if !fixed.isEmpty { FixedWords(fixes: fixed) { id, f in model.fixes.revert(f, lineID: id, in: s.id) } }
                         Button(L("改这句…")) { editingStart = l.shown; editingLine = l.id }
-                            .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.link)
+                        if !me, s.endedAt != nil, s.importing != true, s.id != store.liveID {
+                            Button(L("修改发言人…")) { model.editLineSpeaker(s, line: l) }
+                        }
                     }
-                    .padding(.top, 2)
+                    .buttonStyle(.plain).font(.system(size: 11, weight: .medium)).foregroundStyle(Palette.link).padding(.top, 2)
                 }
             }
             Spacer(minLength: 0)
             PlayingBars(on: current && player.playing).frame(width: 14).padding(.top, 4)
         }
         .padding(.vertical, 12)
+        .background {
+            if !me, let s = shownSession, s.endedAt != nil, s.importing != true, s.id != store.liveID {
+                SpeakerTextMenu { model.editLineSpeaker(s, line: l) }
+            }
+        }
         .contentShape(Rectangle())
         .onHover { inside in if inside { hoveredLine = l.id } else if hoveredLine == l.id { hoveredLine = nil } }
         .onTapGesture { if playable, editingLine != l.id { player.play(from: l.t) } }

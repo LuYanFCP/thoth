@@ -87,6 +87,8 @@ Bilingual transcripts, notes, and raw audio recordings are saved on your device.
 
 After a meeting, you can generate notes retroactively, click the summary, a conclusion or a to-do in the main window to fix it in place, use **Transcribe Again** on the recording if the wrong language was picked, export to Markdown, Word, and SRT subtitles, or transcribe local audio and video files via **File › Import Recording or Video…**. On the Mac, **Copy Notes** (⇧⌘C) pastes into Feishu, Notion or Word with its headings, lists and fishbone picture, and as Markdown into a chat. Turn on **Settings › General › Save to folder** and each meeting is also automatically saved as Markdown (with frontmatter at the top for agents) into an Obsidian vault or another folder, updating automatically whenever you rename it or regenerate its notes.
 
+On Mac, right-click a transcript line and choose **Change Speaker…** to correct one line or all lines with the same voice. In **Notes → Update Notes**, replace a name locally or regenerate the notes from the corrected transcript. Compare the preview with the current notes and choose **Apply and Replace Notes** to save it.
+
 On Mac, right-click a summary, conclusion, topic point, or action item to expand just that item. Edit the prompt or save a reusable command. The preview cites the transcript, and accepted details stay under the original text. In a finished meeting, **Sync to Obsidian** links it to a specific Markdown note. Several meetings can share one note. Thoth updates each meeting’s own section and pauses for review if you edit that section in Obsidian.
 
 

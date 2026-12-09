@@ -259,41 +259,18 @@ final class NotesEngine: ObservableObject {
 
         let lines = Array(session.lines.prefix(upto ?? session.lines.count))
         let base = final || fresh ? MeetingNotes() : (id == shownID ? notes : session.notes ?? MeetingNotes())
-        let from = final ? 0 : min(base.covered, lines.count)
         let lang = language(id)
-        let names = TranscriptExport.voices ? SpeakerLabels.names(session) : [:]
-        let known = SpeakerLabels.knownVoices(session)
-        let frozen = final || fresh ? 0 : max(0, base.topics.count - Self.editableTopics)
-        let prompt = Self.prompt(notes: base, lines: lines, from: from, language: lang, final: final, names: names, frozen: frozen, known: known)
         let started = Date()
         do {
-            var next = final ? await longFinal(lines, names: names, known: known, language: lang,
-                                              startedAt: session.lines.first?.t ?? 0, client: ai) : nil
-            for attempt in 1...(final || fresh ? 2 : 1) where next == nil {
-                let raw = try await ai.chat(content: prompt, instruction: "Update the notes. Write them in \(lang).",
-                                              priority: .notes, json: true, maxTokens: 6000, timeout: 90, patient: final)
-                guard let parsed = Self.parse(raw, times: lines.map(\.t), startedAt: session.lines.first?.t ?? 0) else { break }
-                if Self.written(parsed, in: lang) { next = parsed; break }
-                debugLog("notes: \(final ? "final" : "live") reply not in \(lang) (attempt \(attempt)), dropped")
-            }
-            guard var next else {
-                debugLog("notes: no usable reply, kept the previous notes")
+            guard let next = try await compose(session, lines: lines, base: base, final: final, fresh: fresh,
+                                               language: lang, client: ai) else {
                 state = .failed
                 return
             }
             guard language(id) == lang else {
-                debugLog("notes: language changed during the update, reply dropped")
                 state = .idle
                 return
             }
-            if !final, !fresh { next.topics = Self.merge(base.topics, frozen: frozen, returned: next.topics) }
-            if !fresh { next.terms = NoteTerm.keepingOrder((id == shownID ? notes : session.notes)?.terms ?? [], next.terms) }
-            next.terms = Self.heardAsSaid(next.terms, lines: lines)
-            Self.carryTimes(from: base, into: &next)
-            if next.title == nil, !fresh { next.title = (id == shownID ? notes : session.notes)?.title }
-            next.covered = lines.count
-            next.updatedAt = Date()
-            next.final = final
             if id == shownID {
                 markFresh(old: notes, new: next, final: final)
                 if next.summary != notes.summary { summaryChangedAt = Date() }
@@ -301,7 +278,7 @@ final class NotesEngine: ObservableObject {
             }
             store.setNotes(id, next)
             state = .idle
-            debugLog("notes: \(final ? "final" : "live") update \(lines.count - from) new lines → \(next.topics.count) topics, \(next.terms.count) terms in \(Int(Date().timeIntervalSince(started))) s")
+            debugLog("notes: \(final ? "final" : "live") update \(lines.count) lines → \(next.topics.count) topics, \(next.terms.count) terms in \(Int(Date().timeIntervalSince(started))) s")
         } catch AIClient.Failure.invalidKey {
             state = .invalidKey
         } catch AIClient.Failure.rateLimited {
@@ -317,8 +294,63 @@ final class NotesEngine: ObservableObject {
         }
     }
 
+    func regeneratedNotes(for session: Session) async throws -> MeetingNotes {
+        guard session.endedAt != nil, session.importing != true, !session.lines.isEmpty else { throw NoteDetailProblem.noTranscript }
+        let ai = self.ai
+        let config = ai.config()
+        guard ai.hasKey, config.base != nil, !config.textModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw NoteRevisionProblem.missingService
+        }
+        let lang = language(session.id)
+        let labels = (session.voiceProfiles ?? [:]).mapValues(\.name).merging(session.voiceNames ?? [:]) { _, manual in manual }
+        let confirmed = Dictionary(uniqueKeysWithValues: labels.compactMap { key, value -> (Int, String)? in
+            guard let voice = Int(key), String(voice) == key, !value.isEmpty else { return nil }
+            return (voice, value)
+        })
+        guard let draft = try await compose(session, lines: session.lines, base: MeetingNotes(), final: true,
+                                            fresh: true, language: lang, client: ai, confirmed: confirmed),
+              !draft.isEmpty else { throw NoteRevisionProblem.invalidReply }
+        try Task.checkCancellation()
+        guard language(session.id) == lang else { throw NoteRevisionProblem.changed }
+        return draft
+    }
+
+    private func compose(_ session: Session, lines: [TranscriptLine], base: MeetingNotes, final: Bool, fresh: Bool,
+                         language lang: String, client ai: AIClient, confirmed: [Int: String] = [:]) async throws -> MeetingNotes? {
+        let from = final ? 0 : min(base.covered, lines.count)
+        let names = TranscriptExport.voices ? SpeakerLabels.names(session) : [:]
+        let known = SpeakerLabels.knownVoices(session)
+        let frozen = final || fresh ? 0 : max(0, base.topics.count - Self.editableTopics)
+        let start = session.lines.first?.t ?? 0
+        let prompt = Self.prompt(notes: base, lines: lines, from: from, language: lang, final: final, names: names,
+                                 frozen: frozen, known: known, confirmed: confirmed)
+        var result = final ? await longFinal(lines, names: names, known: known, language: lang, startedAt: start,
+                                             client: ai, confirmed: confirmed) : nil
+        for attempt in 1...(final || fresh ? 2 : 1) where result == nil {
+            try Task.checkCancellation()
+            let raw = try await ai.chat(content: prompt, instruction: "Update the notes. Write them in \(lang).",
+                                        priority: .notes, json: true, maxTokens: 6000, timeout: 90, patient: final)
+            guard let parsed = Self.parse(raw, times: lines.map(\.t), startedAt: start) else { break }
+            if Self.written(parsed, in: lang) { result = parsed; break }
+            debugLog("notes: reply not in \(lang) (attempt \(attempt)), dropped")
+        }
+        guard var next = result else { return nil }
+        if !final, !fresh { next.topics = Self.merge(base.topics, frozen: frozen, returned: next.topics) }
+        if !fresh {
+            let old = session.id == shownID ? notes : session.notes
+            next.terms = NoteTerm.keepingOrder(old?.terms ?? [], next.terms)
+            if next.title == nil { next.title = old?.title }
+        }
+        next.terms = Self.heardAsSaid(next.terms, lines: lines)
+        Self.carryTimes(from: base, into: &next)
+        next.covered = lines.count
+        next.updatedAt = Date()
+        next.final = final
+        return next
+    }
+
     private func longFinal(_ lines: [TranscriptLine], names: [Int: String], known: Set<Int>, language lang: String,
-                           startedAt: Double, client ai: AIClient) async -> MeetingNotes? {
+                           startedAt: Double, client ai: AIClient, confirmed: [Int: String]) async -> MeetingNotes? {
         let parts = Self.parts(lines)
         guard parts.count > 1 else { return nil }
         let started = Date()
@@ -327,7 +359,7 @@ final class NotesEngine: ObservableObject {
         await withTaskGroup(of: (Int, String?).self) { group in
             for (i, range) in parts.enumerated() {
                 let prompt = Self.prompt(notes: MeetingNotes(), lines: Array(lines.prefix(range.upperBound)), from: range.lowerBound,
-                                         language: lang, final: true, names: names, part: (i + 1, parts.count), known: known)
+                                         language: lang, final: true, names: names, part: (i + 1, parts.count), known: known, confirmed: confirmed)
                 group.addTask { [ai] in
                     let raw = try? await ai.chat(content: prompt, instruction: "Write the notes for this part. Write them in \(lang).",
                                                    priority: .notes, json: true, maxTokens: 6000, timeout: 90)
@@ -349,7 +381,7 @@ final class NotesEngine: ObservableObject {
             notes.append(text)
             topics += Self.thinned(parsed.topics, to: Self.partTopics(parts.count), end: lines[parts[i].upperBound - 1].t)
         }
-        let voices = TranscriptExport.voices && !SpeakerLabels.numbers(lines).isEmpty
+        let voices = !confirmed.isEmpty || (TranscriptExport.voices && !SpeakerLabels.numbers(lines).isEmpty)
         let prompt = Self.mergePrompt(parts: notes, lines: lines, language: lang, voices: voices)
         for attempt in 1...2 {
             guard let raw = try? await ai.chat(content: prompt, instruction: "Merge the notes. Write them in \(lang).",
@@ -454,11 +486,11 @@ final class NotesEngine: ObservableObject {
 
     static func prompt(notes: MeetingNotes, lines: [TranscriptLine], from: Int, language: String, final: Bool,
                        names: [Int: String] = [:], frozen: Int = 0, part: (index: Int, of: Int)? = nil,
-                       known: Set<Int> = []) -> String {
+                       known: Set<Int> = [], confirmed: [Int: String] = [:]) -> String {
         let numbers = TranscriptExport.voices ? SpeakerLabels.numbers(lines, known: known) : [:]
         func line(_ i: Int) -> String {
             let l = lines[i]
-            let who = l.speaker == "me" ? "你" : numbers[l.id].map { names[$0] ?? "说话人\($0)" } ?? (numbers.isEmpty ? "对方" : "未识别")
+            let who = l.speaker == "me" ? "你" : l.voice.flatMap { confirmed[$0] } ?? numbers[l.id].map { names[$0] ?? "说话人\($0)" } ?? (numbers.isEmpty ? "对方" : "未识别")
             return "[L\(i + 1) \(clock(l.t)) \(who)] \(l.shown)"
         }
         var current = "{}"
@@ -484,6 +516,10 @@ final class NotesEngine: ObservableObject {
             p += "Already covered (context only):\n" + (context..<from).map(line).joined(separator: "\n") + "\n\n"
         }
         p += "\(final ? "Transcript" : "New lines") (id, mm:ss, speaker 对方=the other side / 你=me / a name or 说话人N=one person on the other side, told apart by voice and possibly wrong / 未识别=someone on the other side not identified, text). Speech recognition makes mistakes, often in names: correct them from context, and write a public figure's name as the news spells it.\n"
+        if !confirmed.isEmpty {
+            let labels = Set(confirmed.values).sorted().joined(separator: ", ")
+            p += "Confirmed speaker names: \(labels). Use the supplied labels for attribution, including when the transcript misspells a name. Someone mentioned in the words may be a different person.\n"
+        }
         p += (from..<lines.count).map(line).joined(separator: "\n")
         if final, from < lines.count, let last = lines.last?.t {
             let first = lines[from].t
@@ -494,7 +530,7 @@ final class NotesEngine: ObservableObject {
         } else if !final, notes.topics.isEmpty {
             p += "\n\nThese are the first lines: make one topic."
         }
-        p += "\n\n" + format(language: language, voices: !numbers.isEmpty, final: final, frozen: frozen)
+        p += "\n\n" + format(language: language, voices: !confirmed.isEmpty || !numbers.isEmpty, final: final, frozen: frozen)
         return p
     }
 

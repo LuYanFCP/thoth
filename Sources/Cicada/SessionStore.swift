@@ -278,6 +278,33 @@ final class SessionStore: ObservableObject {
         saveNow(id)
     }
 
+    func nameSpeaker(_ id: String, lineID: String, name: String, entireVoice: Bool) throws {
+        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let i = index(id), id != liveID, sessions[i].endedAt != nil, sessions[i].importing != true,
+              let j = sessions[i].lines.firstIndex(where: { $0.id == lineID && $0.speaker == "them" }) else {
+            throw NoteRevisionProblem.changed
+        }
+        var updated = sessions[i]
+        let voice: Int
+        if let old = updated.lines[j].voice, entireVoice || !updated.lines.contains(where: { $0.id != lineID && $0.voice == old }) {
+            voice = old
+        } else {
+            var used = Set(updated.lines.compactMap(\.voice))
+            used.formUnion((updated.voiceNames ?? [:]).keys.compactMap(Int.init))
+            used.formUnion((updated.voiceGuesses ?? [:]).keys.compactMap(Int.init))
+            used.formUnion((updated.voiceProfiles ?? [:]).keys.compactMap(Int.init))
+            used.formUnion((updated.voiceSuggestions ?? [:]).keys.compactMap(Int.init))
+            var available = 0
+            while used.contains(available) { available += 1 }
+            voice = available
+        }
+        updated.lines[j].voice = voice
+        var names = updated.voiceNames ?? [:]
+        names[String(voice)] = name
+        updated.voiceNames = names
+        try commitNoteChange(updated, at: i)
+    }
+
     func setVoiceProfile(_ id: String, voice: Int, ref: VoiceProfileRef?) {
         guard let i = index(id) else { return }
         var profiles = sessions[i].voiceProfiles ?? [:]
@@ -336,6 +363,20 @@ final class SessionStore: ObservableObject {
         id == liveID ? scheduleSave(id) : saveNow(id)
     }
 
+    func applyNotesRevision(_ draft: Session, basedOn original: Session) throws {
+        guard draft.id == original.id, let i = index(original.id), original.id != liveID,
+              var notes = draft.notes, !notes.isEmpty else { throw NoteRevisionProblem.changed }
+        var current = sessions[i]
+        guard current.endedAt != nil, current.importing != true, current.lines == original.lines,
+              current.notes == original.notes, current.noteDetails == original.noteDetails,
+              current.voiceNames == original.voiceNames, current.voiceProfiles == original.voiceProfiles,
+              current.voiceGuesses == original.voiceGuesses else { throw NoteRevisionProblem.changed }
+        notes.updatedAt = Date()
+        current.notes = notes
+        current.noteDetails = draft.noteDetails
+        try commitNoteChange(current, at: i)
+    }
+
     func identifyNote(_ id: String, position: NotePosition, snapshot: MeetingNotes) throws -> NoteAnchor {
         guard let i = index(id), id != liveID, sessions[i].importing != true, var notes = sessions[i].notes,
               let shown = snapshot.entry(position), let current = notes.entry(position),
@@ -345,7 +386,7 @@ final class SessionStore: ObservableObject {
         if notes != sessions[i].notes {
             var updated = sessions[i]
             updated.notes = notes
-            try commitDetailChange(updated, at: i)
+            try commitNoteChange(updated, at: i)
         }
         return anchor
     }
@@ -365,7 +406,7 @@ final class SessionStore: ObservableObject {
         }
         var updated = sessions[i]
         updated.noteDetails = batches
-        try commitDetailChange(updated, at: i)
+        try commitNoteChange(updated, at: i)
     }
 
     func removeDetails(_ id: String, batch: UUID) throws {
@@ -374,10 +415,10 @@ final class SessionStore: ObservableObject {
         guard kept.count != old.count else { return }
         var updated = sessions[i]
         updated.noteDetails = kept.isEmpty ? nil : kept
-        try commitDetailChange(updated, at: i)
+        try commitNoteChange(updated, at: i)
     }
 
-    private func commitDetailChange(_ updated: Session, at index: Int) throws {
+    private func commitNoteChange(_ updated: Session, at index: Int) throws {
         try writeSession(updated)
         sessions[index] = updated
         onSave?(updated.id)

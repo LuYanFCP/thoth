@@ -101,7 +101,7 @@ struct SpeakerStrip: View {
                 }
                 .buttonStyle(.plain)
                 .frame(height: 22)
-                .help(L("关掉说话人识别，记录里的名字一起收起"))
+                .help(L("关闭自动识别，手动填写的名字仍会显示"))
             }
             if let editing, let voice = editing.wrappedValue, numbers[voice] != nil {
                 SpeakerEditor(model: model, namer: model.speakerNamer, sessionID: session.id, voice: voice, inline: true) {
@@ -365,6 +365,12 @@ struct SpeakerUndoToast: View {
         if let u = model.speakerUndo, u.session == session, !u.text.isEmpty {
             HStack(spacing: 14) {
                 Text(u.text).font(.system(size: 13)).foregroundStyle(.white).lineLimit(2)
+                if let s = model.store.session(u.session), model.canReviseNotes(s) {
+                    Button(L("更新纪要")) {
+                        model.openMainWindow?()
+                        model.openNoteRevision(s, mode: model.lastSpeakerCorrection?.session == s.id ? .name : .generate)
+                    }.buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(.white)
+                }
                 Button("撤销") { model.undoSpeakerEdit() }
                     .buttonStyle(.plain).font(.system(size: 13, weight: .semibold)).foregroundStyle(Palette.accentPale)
             }

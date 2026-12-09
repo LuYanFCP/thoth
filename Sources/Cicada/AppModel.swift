@@ -35,6 +35,8 @@ final class AppModel: ObservableObject {
     }
     @Published var speakTestShown = false
     @Published var noteEdit: NoteEdit?
+    @Published var noteRevision: NoteRevisionRequest?
+    var lastSpeakerCorrection: (session: String, old: String, new: String)?
     @Published var speakAsking = false
     @Published var micUsers: [MicUser] = []
     lazy var systemMic = SystemMic(settings: settings)
@@ -1336,7 +1338,10 @@ final class AppModel: ObservableObject {
         let before = SpeakerLabels.label(n, SpeakerLabels.names(s))
         speakerEdit(id) { store.setVoiceName(id, voice: voice, name) }
         let after = store.session(id).map { SpeakerLabels.label(n, SpeakerLabels.names($0)) } ?? before
-        if after != before { speakerUndo?.text = L("\(before) 已改成 \(after)") } else { speakerUndo = nil }
+        if after != before {
+            lastSpeakerCorrection = (id, before, after)
+            speakerUndo?.text = L("\(before) 已改成 \(after)")
+        } else { speakerUndo = nil }
     }
 
     func promptSpeakerName(session id: String, voice: Int) {
@@ -1379,13 +1384,15 @@ final class AppModel: ObservableObject {
     func undoSpeakerEdit() {
         guard let u = speakerUndo else { return }
         speakerUndo = nil
+        lastSpeakerCorrection = nil
         store.restore(u.session, u.snapshot)
         debugLog("speakers: undo \(u.session)")
     }
 
-    private func speakerEdit(_ id: String, _ change: () -> Void) {
+    func speakerEdit(_ id: String, _ change: () throws -> Void) rethrows {
         guard let snap = store.voiceSnapshot(id) else { return }
-        change()
+        try change()
+        lastSpeakerCorrection = nil
         let undo = SpeakerUndo(session: id, snapshot: snap, text: "")
         speakerUndo = undo
         debugLog("speakers: edit \(id)")
@@ -1399,7 +1406,9 @@ final class AppModel: ObservableObject {
     func acceptSpeakerSuggestion(session id: String, voice: Int) {
         guard let s = store.session(id), let ref = s.voiceSuggestions?[String(voice)],
               let profile = profiles.snapshot().first(where: { $0.id == ref.id }) else { return }
+        let old = SpeakerLabels.voiceNumbers(s)[voice].map { SpeakerLabels.label($0, SpeakerLabels.names(s)) }
         speakerEdit(id) { store.setVoiceProfile(id, voice: voice, ref: ref) }
+        if let old, old != ref.name, s.voiceNames?[String(voice)] == nil { lastSpeakerCorrection = (id, old, ref.name) }
         profiles.markSeen(id: profile.id)
         if id == store.liveID { speakers.bind(voice: voice, profile: profile) }
         speakerUndo?.text = L("已认出 \(ref.name)")
@@ -1496,7 +1505,7 @@ final class AppModel: ObservableObject {
         return FileManager.default.fileExists(atPath: system.path) ? system : nil
     }
 
-    private func alert(_ title: String, _ message: String) {
+    func alert(_ title: String, _ message: String) {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = message
