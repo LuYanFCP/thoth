@@ -96,14 +96,14 @@ def rev():
         return "dev"
 
 
-def release_repository(version):
-    return UPSTREAM if tuple(map(int, version.split("."))) <= (1, 11, 0) else REPO
+def release_repository(release):
+    return UPSTREAM if release.get("upstream") else REPO
 
 
 def downloads(released):
     for release in released:
         version = release["version"]
-        if release_repository(version) == REPO:
+        if release_repository(release) == REPO:
             base = f"{REPO}/releases/download/v{version}/"
             return {platform: (version, {kind: base + name.format(v=version) for kind, name in names.items()})
                     for platform, names in ASSETS.items()}
@@ -161,7 +161,7 @@ def release_html(r, latest_released):
                           for i in items)
             groups.append(f'<div class="group" data-kind="{kind}"><h3><i></i>{name}</h3><ul>{lis}</ul></div>')
     a = anchor(r["version"])
-    repo = release_repository(r["version"])
+    repo = release_repository(r)
     dl = (f'<a class="btn btn-dark desk" href="{repo}/releases/tag/v{r["version"]}">下载 {r["version"]}</a>'
           if r["date"] else "")
     return (f'<article class="card release rv" id="{a}">'

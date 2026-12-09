@@ -49,7 +49,7 @@
 
 インストーラーは[公式サイトのダウンロードページ](https://thoth.0xnullpath.work/ja/download/)と [Releases](https://github.com/LuYanFCP/thoth/releases) にあります。iPhone・iPad 版は [TestFlight](https://testflight.apple.com/join/6qzpqJQf) からインストールします。すべてのプラットフォームはバージョン番号と会議の記録形式を共有しており、以下では Mac 版を例に機能を説明します。
 
-Mac・Linux では、会議中に **会議後にインストール** を選ぶと、録音と議事メモの保存後に更新して再起動します。会議中でなければその場で更新できます。Cicada のリポジトリを参照する旧版からは、初回だけ Thoth の Releases から手動でインストールしてください。
+Mac・Linux では、会議中に **会議後にインストール** を選ぶと、録音と議事メモの保存後に更新して再起動します。会議中でなければその場で更新できます。1.11.0 のプレビュー版を試した方や、Cicada のリポジトリを参照する旧版をお使いの方は、初回だけ Thoth 0.0.1 を手動でインストールしてください。
 
 ## 主な機能
 

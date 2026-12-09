@@ -49,7 +49,7 @@
 
 安装包都在 [官网下载页](https://thoth.0xnullpath.work/download/) 和 [Releases](https://github.com/LuYanFCP/thoth/releases)。iPhone 和 iPad 版从 [TestFlight](https://testflight.apple.com/join/6qzpqJQf) 安装。各平台共用版本号和会议记录格式，下面以 Mac 版为例说明功能。
 
-Mac 和 Linux 在会议中可以点 **会后安装**。录音和纪要保存后，Thoth 会安装更新并重新打开。空闲时可点 **安装并重新打开**。如果旧版仍去 Cicada 仓库查更新，首次请从 Thoth 的 Releases 手动安装。
+Mac 和 Linux 在会议中可以点 **会后安装**。录音和纪要保存后，Thoth 会安装更新并重新打开。空闲时可点 **安装并重新打开**。用过 1.11.0 试用版，或旧版仍从 Cicada 查更新的用户，首次请手动安装 Thoth 0.0.1。
 
 ## 主要功能
 

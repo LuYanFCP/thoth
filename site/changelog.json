@@ -1,9 +1,9 @@
 [
   {
-    "version": "1.12.0",
+    "version": "0.0.1",
     "date": null,
-    "title": "语音识别可以用Thoth自带的 Qwen3-ASR",
-    "summary": "Mac 上的语音识别多了“内置”：下载一个模型就能用更准的 Qwen3-ASR，声音不出这台 Mac；翻译和纪要、语音理解、语音识别还能各接各的服务。",
+    "title": "Thoth 从 0.0.1 开始独立编号",
+    "summary": "用过 1.11.0 试用版的用户需要手动安装一次。Apple 芯片的 Mac 可以下载内置 Qwen3-ASR 模型，在本机识别语音。翻译和纪要、音频理解、语音识别也能各自选择服务。",
     "image": null,
     "items": [
       {
@@ -11,7 +11,7 @@
         "text": "会议中可选“会后安装”。即使下载期间又开始一场会议，也会等它结束。桌面版从 Thoth 自己的 GitHub Releases 获取更新。"
       },
       {
-        "kind": "fix", "platforms": ["linux"], "title": "更新包不完整时，仍能打开已安装的版本。",
+        "kind": "fixed", "platforms": ["linux"], "title": "更新包不完整时，仍能打开已安装的版本。",
         "text": "Linux 会先备齐新版文件再替换，修复安装包后可直接重试。"
       },
       {
@@ -86,6 +86,7 @@
   },
   {
     "version": "1.11.0",
+    "upstream": true,
     "date": "2026-11-29",
     "title": "iPhone 版公开测试，Mac 版通过公证",
     "summary": "iPhone 和 iPad 版开始公开测试，用 TestFlight 就能装，还能听 X Space 等别的 app。Mac 版通过 Apple 公证，下载后双击就能打开。",
@@ -136,6 +137,7 @@
   },
   {
     "version": "1.10.0",
+    "upstream": true,
     "date": "2026-11-14",
     "title": "同传用你自己的声音，各端都有了",
     "summary": "Windows、Linux 的同声传译和 Android 的面对面都能用你自己的声音说译文；Android 还能给每种语言选声音。Android 面对面也能听到隔着桌子正常说话的人了。Mac 能记住认识的人、手动改纪要、用录音重新转写。",
@@ -225,6 +227,7 @@
   },
   {
     "version": "1.9.0",
+    "upstream": true,
     "date": "2026-11-12",
     "title": "会议存进笔记库，同传不用按键",
     "summary": "会后自动把纪要和文字记录存成 Markdown，放进你选的文件夹。Mac 上同声传译开口就翻，纪要还能单独换模型，回放录音时文字记录跟着走。",
@@ -391,6 +394,7 @@
   },
   {
     "version": "1.8.0",
+    "upstream": true,
     "date": "2026-11-09",
     "title": "开会时随时换麦克风",
     "summary": "点“打开麦克风”旁的小箭头就能直接换麦，不用改系统默认；同声传译的“按住说话”键也能自己换了。",
@@ -434,6 +438,7 @@
   },
   {
     "version": "1.7.0",
+    "upstream": true,
     "date": "2026-11-08",
     "title": "Dock 里找得到Thoth，分享一键复制",
     "summary": "Thoth开着就在 Dock 里，录音时带橙点；分享会议时链接和密码一起复制。",
@@ -476,6 +481,7 @@
   },
   {
     "version": "1.6.1",
+    "upstream": true,
     "date": "2026-11-08",
     "title": "打开麦克风时，自己的声音也录下来",
     "summary": "打开麦克风后，会议录音里也有麦克风听到的声音，会后能回放自己和会议室里的人说的话。",
@@ -494,6 +500,7 @@
   },
   {
     "version": "1.6.0",
+    "upstream": true,
     "date": "2026-11-08",
     "title": "把会议分享成一个链接",
     "summary": "会议记录可以分享成 thoth.0xnullpath.work 上的网页，能设有效期和密码，随时取消；上传前先检查有没有敏感内容。",
@@ -521,6 +528,7 @@
   },
   {
     "version": "1.5.1",
+    "upstream": true,
     "date": "2026-11-07",
     "title": "听错的词当场改对",
     "summary": "开会听错的人名和术语，字幕和纪要里当场改对：同音错字直接改，生词问过一次以后自动改。会议记录支持手动“改这句…”，设置里新增“词表”，四个平台都有。",
@@ -590,6 +598,7 @@
   },
   {
     "version": "1.5.0",
+    "upstream": true,
     "date": "2026-11-07",
     "title": "同传标得清楚，译文只给线上的人",
     "summary": "同传在字幕和记录里都标上“同传”，Mac 译文只送进虚拟麦克风，不再从扬声器放出来；声音很小也能认出语言，OpenRouter 默认模型写纪要更稳。",
@@ -658,6 +667,7 @@
   },
   {
     "version": "1.4.0",
+    "upstream": true,
     "date": "2026-11-06",
     "title": "会后回放录音，文字记录更准",
     "summary": "会议记录支持点句回放录音；Apple 芯片 macOS 26 会在本机重听校准文字记录，错字更少；一键“打开麦克风”记下桌边对话；Android 支持区分说话人。",
@@ -942,6 +952,7 @@
   },
   {
     "version": "1.3.0",
+    "upstream": true,
     "date": "2026-11-05",
     "title": "线上和桌边的人一起听",
     "summary": "Intel Mac 能用了；桌面端都能听会议室，也能线上和桌边一起听且不重记；自建模型按功能分开接，Mac 语音识别也能交给它；长会议纪要更稳。",
@@ -1370,6 +1381,7 @@
   },
   {
     "version": "1.2.1",
+    "upstream": true,
     "date": "2026-11-05",
     "title": "小声说话也能出字幕，Linux 设置可填 key",
     "summary": "Windows、Linux、Android 上小声说话不会再被当成底噪漏掉了。另外修复了 Linux 设置里不显示 key 输入框的问题。",
@@ -1395,6 +1407,7 @@
   },
   {
     "version": "1.2.0",
+    "upstream": true,
     "date": "2026-11-05",
     "title": "支持更换 AI 服务，连接报错提示更清楚",
     "summary": "Windows、Linux、Android 版也能换用 OpenRouter、ZenMux 或兼容 OpenAI 的自建服务。AI 服务出问题时，Thoth会说清坏在哪一步、该怎么修。",
@@ -1447,6 +1460,7 @@
   },
   {
     "version": "1.1.0",
+    "upstream": true,
     "date": "2026-11-04",
     "title": "Windows、Linux、Android 版来了",
     "summary": "Thoth现在支持 Mac、Windows、Linux 和 Android，会议记录互通。Mac 版下探到 macOS 14.4，还能听线下会议室、导入音视频转成记录。",
@@ -1745,6 +1759,7 @@
   },
   {
     "version": "1.0.0",
+    "upstream": true,
     "date": "2026-11-03",
     "title": "第一个正式版",
     "summary": "电脑里的声音实时变双语字幕和会议纪要。每场会议都有双语记录，你说的话也能翻译后直接说进会议。",
