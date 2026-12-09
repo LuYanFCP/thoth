@@ -21,14 +21,31 @@ python3 -c 'import gi; gi.require_version("Gtk", "3.0"); from gi.repository impo
 python3 -c 'import ctypes.util, sys; sys.exit(0 if ctypes.util.find_library("pulse-simple") else 1)' || missing="$missing libpulse0"
 if [ -n "$missing" ]; then echo "Thoth needs:$missing  (sudo apt install$missing)"; exit 1; fi
 [ "$1" = "--check" ] && exit 0
-rm -rf "$lib" && mkdir -p "$lib" "$bin" "$share/applications" "$share/icons/hicolor/scalable/apps"
-cp -R "$src/cicada" "$src/lproj" "$src/bin" "$lib/"
-[ -f "$src/sample.wav" ] && cp "$src/sample.wav" "$lib/"
-for d in models lib; do [ -d "$src/$d" ] && cp -R "$src/$d" "$lib/"; done
-cp "$src/thoth.svg" "$lib/"
-cp "$src/VERSION" "$src/mcp-tools.json" "$lib/"
+parent=$(dirname "$lib")
+mkdir -p "$parent" "$bin" "$share/applications" "$share/icons/hicolor/scalable/apps"
+exec 9<"$parent"
+if command -v flock >/dev/null; then flock -x 9; fi
+stage=$(mktemp -d "$parent/.thoth-install.XXXXXX")
+cleanup() {
+  if [ -d "$stage/previous" ] && [ ! -e "$lib" ]; then
+    mv "$stage/previous" "$lib" || return 1
+  fi
+  rm -rf "$stage"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+new="$stage/thoth"
+mkdir "$new"
+cp -R "$src/cicada" "$src/lproj" "$src/bin" "$new/"
+[ -f "$src/sample.wav" ] && cp "$src/sample.wav" "$new/"
+for d in models lib; do [ -d "$src/$d" ] && cp -R "$src/$d" "$new/"; done
+cp "$src/thoth.svg" "$src/VERSION" "$src/mcp-tools.json" "$new/"
+test -x "$new/bin/thoth"
+sed "s|@BIN@|$lib/bin/thoth|" "$src/work._0xnullpath.thoth.desktop" > "$stage/thoth.desktop"
 ln -sf "$lib/bin/thoth" "$bin/thoth"
-sed "s|@BIN@|$lib/bin/thoth|" "$src/work._0xnullpath.thoth.desktop" > "$share/applications/work._0xnullpath.thoth.desktop"
-cp "$src/thoth.svg" "$share/icons/hicolor/scalable/apps/thoth.svg"
+mv "$stage/thoth.desktop" "$share/applications/work._0xnullpath.thoth.desktop"
+cp "$new/thoth.svg" "$share/icons/hicolor/scalable/apps/thoth.svg"
+if [ -e "$lib" ]; then mv "$lib" "$stage/previous"; fi
+mv "$new" "$lib"
 gtk-update-icon-cache -q "$share/icons/hicolor" 2>/dev/null || true
 echo "Thoth installed: open it from the app grid (Thoth)."

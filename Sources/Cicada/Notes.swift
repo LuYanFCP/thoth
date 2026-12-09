@@ -123,6 +123,7 @@ final class NotesEngine: ObservableObject {
     private var timer: Timer?
     private var inFlight = false
     private var pendingFinals: [String] = []
+    private(set) var finishingMeetings: Set<String> = []
     var finalDone: ((String) -> Void)?
     func settling(_ id: String) -> Bool { generatingID == id || pendingFinals.contains(id) }
     private var pendingRewrite: String?
@@ -165,6 +166,7 @@ final class NotesEngine: ObservableObject {
         timer = nil
         guard let id = sessionID else { return }
         sessionID = nil
+        finishingMeetings.insert(id)
         Task { await update(id, final: true) }
     }
 
@@ -227,11 +229,17 @@ final class NotesEngine: ObservableObject {
             if fresh { pendingRewrite = id }
             return
         }
-        guard let session = store.session(id), !session.lines.isEmpty else { if final { finalDone?(id) }; return }
+        defer {
+            if final {
+                finishingMeetings.remove(id)
+                finalDone?(id)
+            }
+        }
+        guard let session = store.session(id), !session.lines.isEmpty else { return }
         let ai = self.ai
         let config = ai.config()
-        guard ai.hasKey, config.base != nil, !config.textModel.isEmpty else { state = .noKey; if final { finalDone?(id) }; return }
-        guard ai.aiCheck.failure?.reason != .noJSON else { state = .failed; if final { finalDone?(id) }; return }
+        guard ai.hasKey, config.base != nil, !config.textModel.isEmpty else { state = .noKey; return }
+        guard ai.aiCheck.failure?.reason != .noJSON else { state = .failed; return }
         inFlight = true
         lastAttempt = Date()
         state = .updating
@@ -239,7 +247,6 @@ final class NotesEngine: ObservableObject {
         defer {
             inFlight = false
             if final, generatingID == id { generatingID = nil }
-            if final { finalDone?(id) }
             if !pendingFinals.isEmpty {
                 let next = pendingFinals.removeFirst()
                 if pendingRewrite == next { pendingRewrite = nil }

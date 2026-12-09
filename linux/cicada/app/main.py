@@ -119,6 +119,7 @@ class Controller:
         self.onboarding = None
         self.tray = None
         self._queued = False
+        self._stopping = False
         self.launcher = os.path.join(ROOT, "bin", "thoth") if os.path.isfile(os.path.join(ROOT, "bin", "thoth")) else os.path.join(ROOT, "bin", "cicada")
         self.end_watch = None
         self.ending = None
@@ -247,6 +248,7 @@ class Controller:
 
         def run():
             self._queued = False
+            self.updates.resume_if_ready()
             self.listen.set_muted(self.speak.active)
             if self.notes_window is not None:
                 self.notes_window.refresh()
@@ -621,7 +623,7 @@ class Controller:
             self.stop_listening()
 
     def start_listening(self, source, kind: str, checked: bool = False) -> None:
-        if self.listen.listening:
+        if self.listen.listening or self._stopping:
             return
         if not self.ai.has_hear_key:
             self.show_onboarding()
@@ -848,22 +850,37 @@ class Controller:
         self.speak.start(mic, cancelled, why)
         self.show_notes()
 
+    @property
+    def update_busy(self) -> bool:
+        return (self.listen.listening or self._stopping or self.speak.active
+                or self.notes.finishing or self.listen.finishing_audio > 0)
+
     def stop_listening(self, ended_at=None, auto: bool = False) -> None:
+        if self._stopping or not self.listen.listening:
+            return
+        self._stopping = True
         self.end_watch = None
         self.ending = None
         self.auto_ended = auto
 
-        def run():
-            sid = self.listen.session_id
-            self.listen.stop(ended_at)
-            if sid and self.store.get(sid) is not None:
-                self.folder_export.ended(sid)
-            if self.echo.on:
-                self.echo.remove()
-            if sid and self.settings.speakerVoices:
-                self.namer.guess(sid, force=True)
+        def stopped():
+            self._stopping = False
+            self.updates.meeting_ended()
             self.changed()
-            GLib.idle_add(lambda: self.updates.meeting_ended() and False)
+            return False
+
+        def run():
+            try:
+                sid = self.listen.session_id
+                self.listen.stop(ended_at)
+                if sid and self.store.get(sid) is not None:
+                    self.folder_export.ended(sid)
+                if self.echo.on:
+                    self.echo.remove()
+                if sid and self.settings.speakerVoices:
+                    self.namer.guess(sid, force=True)
+            finally:
+                GLib.idle_add(stopped)
         threading.Thread(target=run, daemon=True).start()
 
     @property
@@ -947,6 +964,7 @@ class Controller:
         return False
 
     def quit(self) -> None:
+        self.updates.app_will_quit()
         if self.records_window is not None:
             self.records_window.commit_delete()
 

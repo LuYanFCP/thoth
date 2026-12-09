@@ -162,7 +162,12 @@ final class AppModel: ObservableObject {
     private var refinedLines: Set<String> = []
 
     init() {
-        updates.busy = { [weak self] in guard let self else { return false }; return self.running || self.speak.phase != .idle }
+        updates.busy = { [weak self] in
+            guard let self else { return false }
+            return self.listen.isRunning || self.store.liveID != nil || self.speak.phase != .idle
+                || !self.notes.finishingMeetings.isEmpty || self.store.finishingAudio > 0
+        }
+        store.onAudioFinished = { [weak self] in self?.updates.resumeIfReady() }
         listen.onWords = { [gate = roomListen.echoGate] in gate.heardWords() }
         speak.micTaken = { [weak self] in
             guard let self else { return false }
@@ -335,7 +340,10 @@ final class AppModel: ObservableObject {
             self?.folderExport.saved(id)
             self?.obsidianNotes.saved(id)
         }
-        notes.finalDone = { [weak self] id in self?.folderExport.settled(id) }
+        notes.finalDone = { [weak self] id in
+            self?.folderExport.settled(id)
+            self?.updates.resumeIfReady()
+        }
         folderExport.retry()
         notes.language = { [weak self] id in
             TranslationService.englishName(self?.notesLanguageCode(id) ?? "zh-CN")
@@ -372,6 +380,7 @@ final class AppModel: ObservableObject {
             guard let self else { return }
             self.muteRoomWhileSpeaking(phase)
             self.speakPhase = phase
+            if phase == .idle { self.updates.resumeIfReady() }
             if self.speakTester.busy { return }
             if phase == .listening && !src.isEmpty { self.heardSpeech(); self.heardWords() }
             guard self.settings.displayMode == "bar" else {
@@ -774,6 +783,7 @@ final class AppModel: ObservableObject {
         if let ended { folderExport.ended(ended) }
         overlay.hide()
         refresh()
+        updates.resumeIfReady()
         updates.notifyIfDue()
     }
 
@@ -2052,8 +2062,8 @@ final class AppModel: ObservableObject {
             if let url = URL(string: arg) { updates.checker.feed = url }
             updates.checkNow()
         case "updateCheck": updates.checkNow()
-        case "updateInstall": updates.install(model: self)
-        case "updateState": debugLog("update current=\(Updates.current) found=\(updates.update?.version ?? "-") check=\(updates.check) last=\(updates.lastChecked.map { "\($0)" } ?? "-") progress=\(updates.progress.map { String($0) } ?? "-") failure=\(updates.failure ?? "-")")
+        case "updateInstall": updates.install()
+        case "updateState": debugLog("update current=\(Updates.current) found=\(updates.update?.version ?? "-") check=\(updates.check) last=\(updates.lastChecked.map { "\($0)" } ?? "-") waiting=\(updates.waiting) progress=\(updates.progress.map { String($0) } ?? "-") failure=\(updates.failure ?? "-")")
         case "loginItem":
             if !arg.isEmpty { loginItem.set(arg == "on") }
             loginItem.refresh()
@@ -2477,7 +2487,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
             }
             if update != nil {
                 if !popover.isShown { togglePopover() }
-                model.updates.install(model: model)
+                model.updates.install()
                 return
             }
             showMainWindow()
@@ -2492,6 +2502,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, UNUs
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        model.updates.appWillQuit()
         model.stop()
         model.engine.stop()
         model.systemMic.release()

@@ -47,7 +47,9 @@
 | Linux | Ubuntu 22.04 / 24.04 데스크톱 | 오디오 모델 설정 필요. 화면 공유 시 회의록 창이 보임. [linux/](linux/README.md) 참고 |
 | iPhone / iPad | iOS / iPadOS 26+ | TestFlight 공개 베타. 기기 내 음성 인식(키 없이도 사용 가능). 마이크로 회의실을 듣고, 화면 방송으로 다른 앱 소리도 들음. 대면 통역. [아래](#iphone-및-ipad) 참고 |
 
-설치 파일은 [웹사이트 다운로드 페이지](https://thoth.0xnullpath.work/ko/download/)와 [Releases](https://github.com/wquguru/cicada/releases)에서 받을 수 있습니다. iPhone·iPad 버전은 [TestFlight](https://testflight.apple.com/join/6qzpqJQf)에서 설치합니다. 모든 플랫폼이 버전 번호와 회의 기록 형식을 공유하며, 아래 기능은 Mac 버전을 기준으로 설명합니다.
+설치 파일은 [웹사이트 다운로드 페이지](https://thoth.0xnullpath.work/ko/download/)와 [Releases](https://github.com/LuYanFCP/thoth/releases)에서 받을 수 있습니다. iPhone·iPad 버전은 [TestFlight](https://testflight.apple.com/join/6qzpqJQf)에서 설치합니다. 모든 플랫폼이 버전 번호와 회의 기록 형식을 공유하며, 아래 기능은 Mac 버전을 기준으로 설명합니다.
+
+Mac과 Linux에서는 회의 중 **회의 후 설치**를 선택하면 녹음과 회의록을 저장한 뒤 업데이트하고 다시 엽니다. 회의가 없으면 바로 설치할 수 있습니다. Cicada 저장소에서 업데이트를 확인하는 구버전은 처음 한 번 Thoth의 Releases에서 직접 설치하세요.
 
 ## 주요 기능
 
@@ -115,7 +117,7 @@ Mac 버전은 필요한 기능을 쓸 때만 권한을 요청하며, 거부해�
 | 입력 모니터링 | 오른쪽 `⌥` 키 입력 감지(가로채거나 다른 키를 기록하지 않음) | `⌃`/`⌘` 조합 키로 바꾸면 권한 불필요 |
 | 관리자 암호 | 가상 마이크 BlackHole 2ch 설치(한 번만 물어봄) | 상대방이 동시통역을 들을 수 없음, 나머지는 정상 작동 |
 
-- **투명한 네트워크 연결**: 번역(`translate.googleapis.com`), 설정한 AI 서비스(예: `api.example.com`), Apple 공증을 받은 BlackHole 드라이버 다운로드(SHA-256 대조), 다운로드를 클릭했을 때 내장 엔진의 음성 모델 받기(Hugging Face에서, 연결되지 않으면 미러 `hf-mirror.com`에서, 역시 SHA-256 대조), 하루 한 번 GitHub 업데이트 확인에만 인터넷에 연결합니다. 통계 수집이나 추적 코드, 자체 서버가 없습니다.
+- **투명한 네트워크 연결**: 번역(`translate.googleapis.com`), 설정한 AI 서비스(예: `api.example.com`), Apple 공증을 받은 BlackHole 드라이버 다운로드(SHA-256 대조), 다운로드를 클릭했을 때 내장 엔진의 음성 모델 받기(Hugging Face에서, 연결되지 않으면 미러 `hf-mirror.com`에서, 역시 SHA-256 대조), 주기적인 GitHub 업데이트 확인에만 인터넷에 연결합니다. 통계 수집이나 추적 코드, 자체 서버가 없습니다.
 - **로컬 데이터 저장**: 기록과 녹음은 `~/Library/Application Support/Thoth`에 저장됩니다. API 키는 현재 시스템 계정만 읽을 수 있으며 Time Machine과 로그에 들어가지 않습니다.
 - **화면 녹화 방지**: Mac에서 화면 공유, 화면 기록, 스크린샷에 회의록 창이 찍히지 않습니다. 시연 영상을 녹화하려면 "화면 공유 시 상대방에게 표시"를 수동으로 켜면 됩니다.
 
@@ -158,7 +160,7 @@ mlx_audio.server --port 8000
 
 ## 시스템 요구 사항 및 설치
 
-설치 파일은 모두 [Releases 페이지](https://github.com/wquguru/cicada/releases/latest)나 [웹사이트](https://thoth.0xnullpath.work/ko/)에 있으며, Releases의 `checksums.txt`로 SHA-256을 대조할 수 있습니다. 문의 사항은 X에서 개발자 [@wquguru](https://x.com/wquguru)에게 연락해 주세요.
+설치 파일은 모두 [Releases 페이지](https://github.com/LuYanFCP/thoth/releases)나 [웹사이트](https://thoth.0xnullpath.work/ko/)에 있으며, Releases의 `checksums.txt`로 SHA-256을 대조할 수 있습니다. 문의 사항은 X에서 개발자 [@wquguru](https://x.com/wquguru)에게 연락해 주세요.
 
 ### Mac
 

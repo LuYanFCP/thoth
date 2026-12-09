@@ -47,7 +47,9 @@
 | Linux | Ubuntu 22.04 / 24.04 デスクトップ | 音声モデルの設定が必要。メモのウィンドウは画面共有に映ります。[linux/](linux/README.md) を参照 |
 | iPhone / iPad | iOS / iPadOS 26 以降 | TestFlight で公開ベータ。端末内で認識（キーなしでも利用可）。マイクで会議室を聞き取り、画面ブロードキャストでほかのアプリも聞けます。対面での通訳。[下記](#iphone-と-ipad)を参照 |
 
-インストーラーは[公式サイトのダウンロードページ](https://thoth.0xnullpath.work/ja/download/)と [Releases](https://github.com/wquguru/cicada/releases) にあります。iPhone・iPad 版は [TestFlight](https://testflight.apple.com/join/6qzpqJQf) からインストールします。すべてのプラットフォームはバージョン番号と会議の記録形式を共有しており、以下では Mac 版を例に機能を説明します。
+インストーラーは[公式サイトのダウンロードページ](https://thoth.0xnullpath.work/ja/download/)と [Releases](https://github.com/LuYanFCP/thoth/releases) にあります。iPhone・iPad 版は [TestFlight](https://testflight.apple.com/join/6qzpqJQf) からインストールします。すべてのプラットフォームはバージョン番号と会議の記録形式を共有しており、以下では Mac 版を例に機能を説明します。
+
+Mac・Linux では、会議中に **会議後にインストール** を選ぶと、録音と議事メモの保存後に更新して再起動します。会議中でなければその場で更新できます。Cicada のリポジトリを参照する旧版からは、初回だけ Thoth の Releases から手動でインストールしてください。
 
 ## 主な機能
 
@@ -115,7 +117,7 @@ Mac 版は使う機能に必要な権限だけを求め、拒否してもほか�
 | 入力監視 | 右の `⌥` キーを検出するだけ（遮断やほかのキーの記録はしません） | `⌃`/`⌘` のショートカットに変えれば不要です |
 | 管理者パスワード | 仮想マイク BlackHole 2ch のインストール（初回のみ） | 相手に通訳が聞こえません。ほかは通常どおり使えます |
 
-- **通信の透明性**：通信を行うのは、翻訳（`translate.googleapis.com`）、設定した AI サービス（`api.example.com` など）、Apple 公証済みの BlackHole ドライバーのダウンロード（SHA-256 を検証）、ダウンロードをクリックしたときの内蔵エンジン用音声モデルの取得（Hugging Face から。接続できないときはミラー `hf-mirror.com`。同じく SHA-256 を検証）、1 日 1 回の GitHub での更新確認だけです。統計やトラッキング、独自のサーバーはありません。
+- **通信の透明性**：通信を行うのは、翻訳（`translate.googleapis.com`）、設定した AI サービス（`api.example.com` など）、Apple 公証済みの BlackHole ドライバーのダウンロード（SHA-256 を検証）、ダウンロードをクリックしたときの内蔵エンジン用音声モデルの取得（Hugging Face から。接続できないときはミラー `hf-mirror.com`。同じく SHA-256 を検証）、定期的な GitHub での更新確認だけです。統計やトラッキング、独自のサーバーはありません。
 - **データは端末内に保存**：記録と録音は `~/Library/Application Support/Thoth` に保存されます。API キーは現在のシステムアカウントのみが読み取れ、Time Machine やログには含まれません。
 - **画面収録の防止**：Mac では画面共有、画面収録、スクリーンショットにメモのウィンドウは映りません。デモを録画するときは手動で「画面共有で相手にも見せる」をオンにできます。
 
@@ -158,7 +160,7 @@ mlx_audio.server --port 8000
 
 ## 動作環境とインストール
 
-インストーラーはすべて [Releases ページ](https://github.com/wquguru/cicada/releases/latest)または[公式サイト](https://thoth.0xnullpath.work/ja/)にあり、Releases の `checksums.txt` で SHA-256 を照合できます。質問があれば X で作者の [@wquguru](https://x.com/wquguru) までご連絡ください。
+インストーラーはすべて [Releases ページ](https://github.com/LuYanFCP/thoth/releases)または[公式サイト](https://thoth.0xnullpath.work/ja/)にあり、Releases の `checksums.txt` で SHA-256 を照合できます。質問があれば X で作者の [@wquguru](https://x.com/wquguru) までご連絡ください。
 
 ### Mac
 

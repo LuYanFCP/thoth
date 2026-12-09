@@ -217,7 +217,7 @@
   "f_tm": "언급된 앱 이름은 각 소유자의 상표이며 호환성 설명을 위해서만 사용합니다. Thoth는 이들과 제휴나 관계가 없습니다.",
   "privacy_h": "권한과 개인정보",
   "privacy_link": "권한별 설명 →",
-  "privacy_url": "https://github.com/wquguru/cicada/blob/main/README.md#privacy--permissions",
+  "privacy_url": "https://github.com/LuYanFCP/thoth/blob/main/README.md#privacy--permissions",
   "p1_small": "로컬",
   "p1_h": "음성을 인식하는 위치",
   "p1_p": "Apple silicon, iPhone, iPad에서는 기본적으로 기기에서 인식합니다. Intel Mac과 Linux는 설정한 인식 서비스에 음성 구간을 보냅니다. 원격 음성 이해 서비스를 사용하면 통역할 음성이 전송됩니다. 녹음과 회의 기록은 기기에 저장됩니다.",

@@ -12,8 +12,9 @@ ROOT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT_DIR, "site")
 OUT = os.path.join(ROOT_DIR, "build", "site")
 SITE = (os.environ.get("SITE_URL") or "https://thoth.0xnullpath.work/").rstrip("/") + "/"
-REPO = "https://github.com/wquguru/cicada"
-DOWNLOAD = REPO + "/releases/latest"
+REPO = "https://github.com/LuYanFCP/thoth"
+UPSTREAM = "https://github.com/wquguru/cicada"
+DOWNLOAD = REPO + "/releases"
 PLATFORMS = ["mac", "linux"]
 ALL_PLATFORMS = PLATFORMS + ["ios"]
 TESTFLIGHT = "https://testflight.apple.com/join/6qzpqJQf"
@@ -22,7 +23,6 @@ ASSETS = {
             "intel": "Thoth-{v}-macOS-Intel.dmg"},
     "linux": {"tar": "Thoth-{v}-Linux.tar.gz"},
 }
-FIRST_INTEL = (1, 3, 0)
 X = "https://x.com/wquguru"
 STATIC = ["style.css", "icon.svg", "icon.png", "og.png", "og-en.png", "og-ja.png", "og-ko.png", "img", "audio"]
 SAMPLES = {
@@ -96,30 +96,18 @@ def rev():
         return "dev"
 
 
-def shipped_platforms():
-    out, cur = {}, None
-    for line in open(os.path.join(ROOT_DIR, "CHANGELOG.md"), encoding="utf-8"):
-        m = re.match(r"^## (\d+\.\d+\.\d+)\b", line)
-        if m:
-            cur = out.setdefault(m.group(1), set())
-            continue
-        m = re.match(r"^### (Mac|Linux)\s*$", line)
-        if m and cur is not None:
-            cur.add(m.group(1).lower())
-    return {v: (ps or {"mac"}) for v, ps in out.items()}
+def release_repository(version):
+    return UPSTREAM if tuple(map(int, version.split("."))) <= (1, 11, 0) else REPO
 
 
 def downloads(released):
-    shipped, out = shipped_platforms(), {}
-    for r in released:
-        for p in shipped.get(r["version"], ()):
-            if p not in out and p in ASSETS:
-                v = r["version"]
-                names = ASSETS[p]
-                if p == "mac" and tuple(map(int, v.split("."))) < FIRST_INTEL:
-                    names = {k: n for k, n in names.items() if k != "intel"}
-                out[p] = (v, {k: f"{REPO}/releases/download/v{v}/{name.format(v=v)}" for k, name in names.items()})
-    return out
+    for release in released:
+        version = release["version"]
+        if release_repository(version) == REPO:
+            base = f"{REPO}/releases/download/v{version}/"
+            return {platform: (version, {kind: base + name.format(v=version) for kind, name in names.items()})
+                    for platform, names in ASSETS.items()}
+    return {}
 
 
 PLATFORM_NAMES = {"mac": "Mac", "linux": "Linux", "ios": "iPhone · iPad"}
@@ -173,13 +161,14 @@ def release_html(r, latest_released):
                           for i in items)
             groups.append(f'<div class="group" data-kind="{kind}"><h3><i></i>{name}</h3><ul>{lis}</ul></div>')
     a = anchor(r["version"])
-    dl = (f'<a class="btn btn-dark desk" href="{REPO}/releases/tag/v{r["version"]}">下载 {r["version"]}</a>'
+    repo = release_repository(r["version"])
+    dl = (f'<a class="btn btn-dark desk" href="{repo}/releases/tag/v{r["version"]}">下载 {r["version"]}</a>'
           if r["date"] else "")
     return (f'<article class="card release rv" id="{a}">'
             f'<div class="line"><span class="ver">{r["version"]}</span>{date}{badge}'
             f'<a class="perma" href="#{a}" aria-label="{r["version"]} 的永久链接">#</a></div>'
             f'<h2>{r["version"]}：{e(r["title"])}</h2><p>{e(r["summary"])}</p>{img}{"".join(groups)}'
-            f'<div class="acts">{dl}<a class="btn btn-light" href="{REPO}/releases">在 GitHub 上看</a></div></article>')
+            f'<div class="acts">{dl}<a class="btn btn-light" href="{repo}/releases">在 GitHub 上看</a></div></article>')
 
 
 def main():

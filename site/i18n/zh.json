@@ -217,7 +217,7 @@
   "f_tm": "页面里提到的各款 app 名称均为对应公司的商标，这里仅用来说明兼容性，Thoth与它们没有合作或关联。",
   "privacy_h": "权限与隐私",
   "privacy_link": "每项权限的说明 →",
-  "privacy_url": "https://github.com/wquguru/cicada/blob/main/README.zh-CN.md#隐私与权限",
+  "privacy_url": "https://github.com/LuYanFCP/thoth/blob/main/README.zh-CN.md#隐私与权限",
   "p1_small": "本机",
   "p1_h": "语音在哪里识别",
   "p1_p": "Apple 芯片、iPhone 和 iPad 默认在本机识别。Intel Mac 和 Linux 将语音片段发给配置的识别服务。启用远程语音理解时，该服务会收到需要翻译的声音。录音和会议记录保存在本机。",

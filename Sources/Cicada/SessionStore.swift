@@ -77,6 +77,8 @@ final class SessionStore: ObservableObject {
     @Published private(set) var sessions: [Session] = []
     @Published private(set) var liveID: String?
     @Published private(set) var audioFinished: String?
+    private(set) var finishingAudio = 0
+    var onAudioFinished: (() -> Void)?
 
     let root: URL
     private var saveWork: [String: DispatchWorkItem] = [:]
@@ -161,6 +163,7 @@ final class SessionStore: ObservableObject {
     }
 
     func finishAudio(_ id: String, until: Double? = nil) {
+        finishingAudio += 1
         let urls = audioURLs(id), system = systemAudioURL(id), room = roomAudioURL(id)
         Task.detached(priority: .utility) {
             for u in urls { await AudioFileWriter.finish(u, until: until) }
@@ -180,7 +183,9 @@ final class SessionStore: ObservableObject {
     }
 
     private func markAudioFinished(_ id: String) {
+        finishingAudio -= 1
         audioFinished = id
+        onAudioFinished?()
     }
 
     var liveStart: Date? { liveID.flatMap { index($0) }.map { sessions[$0].startedAt } }

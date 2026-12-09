@@ -10,12 +10,25 @@ final class Updates: ObservableObject {
     @Published private(set) var lastChecked: Date?
     @Published private(set) var progress: Double?
     @Published var failure: String?
+    @Published private(set) var waiting = false
     private(set) var installing = false
+    private(set) var download: Task<Void, Never>?
+    private var requested: UpdateChecker.Update?
+    private var staged: URL?
+    typealias Prepare = @MainActor (UpdateChecker.Update, @escaping (Double) -> Void) async throws -> URL
+    private let prepare: Prepare
+    private let apply: @MainActor (URL) throws -> Void
+
+    init(prepare: @escaping Prepare = Updater.prepare, apply: @escaping @MainActor (URL) throws -> Void = Updater.apply) {
+        self.prepare = prepare
+        self.apply = apply
+    }
 
     private(set) lazy var checker: UpdateChecker = UpdateChecker { [weak self] in
-        self?.update = $0
-        self?.lastChecked = self?.checker.lastChecked
-        self?.notifyIfDue()
+        guard let self else { return }
+        self.update = self.requested ?? $0
+        self.lastChecked = self.checker.lastChecked
+        self.notifyIfDue()
     }
     var busy: () -> Bool = { false }
     private var started = false
@@ -24,7 +37,7 @@ final class Updates: ObservableObject {
 
     func start() {
         lastChecked = checker.lastChecked
-        guard !DevBuild.isDev || ProcessInfo.processInfo.environment["CICADA_UPDATE_FEED"] != nil else { return }
+        guard !DevBuild.isDev || UpdateChecker.customFeed != nil else { return }
         started = true
         checker.start()
     }
@@ -57,7 +70,7 @@ final class Updates: ObservableObject {
             center.removeDeliveredNotifications(withIdentifiers: ["update"])
             return
         }
-        guard Self.shouldNotify(update.version, notified: notified, busy: busy()) else {
+        guard requested == nil, Self.shouldNotify(update.version, notified: notified, busy: busy()) else {
             debugLog("update: \(update.version) not notified (told \(notified ?? "-"), busy \(busy()))")
             return
         }
@@ -87,31 +100,62 @@ final class Updates: ObservableObject {
         }
     }
 
-    func install(model: AppModel) {
-        guard let update, progress == nil else { return }
-        if model.running, let id = model.store.liveID, !(model.store.session(id)?.lines.isEmpty ?? true) {
-            NSApp.activate()
-            let alert = NSAlert()
-            alert.messageText = L("正在记录会议")
-            alert.informativeText = L("安装更新会结束这场记录，已记下的内容会保存。")
-            alert.addButton(withTitle: L("结束并更新"))
-            alert.addButton(withTitle: L("取消"))
-            guard alert.runModal() == .alertFirstButtonReturn else { return }
-            model.stop()
+    func install() {
+        if let update { request(update) }
+    }
+
+    func request(_ update: UpdateChecker.Update) {
+        guard requested == nil else { return }
+        requested = update
+        failure = nil
+        resumeIfReady()
+    }
+
+    func resumeIfReady() {
+        guard let update = requested, !installing, download == nil else { return }
+        if busy() {
+            if !waiting { waiting = true }
+            return
+        }
+        waiting = false
+        if let staged {
+            installing = true
+            do { try apply(staged) } catch { failed(error, update) }
+            return
         }
         progress = 0
-        failure = nil
-        installing = true
-        Task {
+        download = Task {
             do {
-                try await Updater.install(update) { [weak self] in self?.progress = $0 }
-            } catch {
-                debugLog("update install failed: \(error.localizedDescription)")
-                installing = false
+                let work = try await prepare(update) { [weak self] fraction in
+                    if self?.progress != nil { self?.progress = fraction }
+                }
+                guard requested != nil else { try? FileManager.default.removeItem(at: work); return }
+                staged = work
                 progress = nil
-                failure = error.localizedDescription
-                NSWorkspace.shared.open(update.url)
+                download = nil
+                resumeIfReady()
+            } catch {
+                failed(error, update)
             }
         }
+    }
+
+    private func failed(_ error: Error, _ update: UpdateChecker.Update) {
+        debugLog("update install failed: \(error.localizedDescription)")
+        if let staged { try? FileManager.default.removeItem(at: staged) }
+        staged = nil
+        requested = nil
+        download = nil
+        installing = false
+        progress = nil
+        failure = error.localizedDescription
+        NSWorkspace.shared.open(update.url)
+    }
+
+    func appWillQuit() {
+        guard !installing else { return }
+        requested = nil
+        if let staged { try? FileManager.default.removeItem(at: staged) }
+        staged = nil
     }
 }

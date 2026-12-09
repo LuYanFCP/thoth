@@ -159,8 +159,8 @@ final class AppMenu: NSObject, NSMenuItemValidation {
             return notesWindow.isVisible
         case #selector(checkUpdates):
             if let u = model.updates.update {
-                item.title = L("安装 \(u.version) 并重新打开")
-                return model.updates.progress == nil
+                item.title = model.updates.waiting ? L("会议结束后安装") : model.updates.busy() ? L("会后安装") : L("安装 \(u.version) 并重新打开")
+                return model.updates.progress == nil && !model.updates.waiting
             }
             item.title = L("检查更新…")
             return model.updates.check != .checking
@@ -175,7 +175,7 @@ final class AppMenu: NSObject, NSMenuItemValidation {
 
     @objc private func checkUpdates() {
         guard let model else { return }
-        if model.updates.update != nil { model.updates.install(model: model); return }
+        if model.updates.update != nil { model.updates.install(); return }
         model.updates.checkNow()
         model.openPanel?()
     }

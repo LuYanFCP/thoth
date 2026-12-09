@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import subprocess
 import threading
 import time
@@ -59,6 +58,8 @@ class Updates:
         self.failure: str | None = None
         self.opened = False
         self.after_meeting = False
+        self._requested: updates.Update | None = None
+        self._staged: str | None = None
         self.installing = False
         self.started = False
         self._inflight = False
@@ -69,7 +70,7 @@ class Updates:
         return updates.last_checked()
 
     def start(self) -> None:
-        if Paths.dev and not os.environ.get("CICADA_UPDATE_FEED"):
+        if Paths.dev and not updates.custom_feed():
             return
         self.started = True
         self._run_check(manual=False)
@@ -103,9 +104,9 @@ class Updates:
             def done():
                 self._inflight = False
                 if ok:
-                    if u != self.update:
+                    if self._requested is None and u != self.update:
                         self.failure = None
-                    self.update = u
+                    self.update = self._requested or u
                     self.notify_if_due()
                 if manual:
                     self.check = ("upToDate" if u is None else "idle") if ok else "failed"
@@ -115,18 +116,35 @@ class Updates:
         threading.Thread(target=run, name="Updates", daemon=True).start()
 
     def install(self) -> None:
-        u = self.update
+        if self.update is None or self._requested is not None:
+            return
+        self._requested = self.update
+        self.failure = None
+        self.resume_if_ready()
+
+    def resume_if_ready(self) -> None:
+        u = self._requested
         if u is None or self.installing:
             return
-        if self.app.listen.listening:
-            self.after_meeting = True
-            Log.d("update: %s after the meeting" % u.version)
-            self.app.changed()
+        if self.app.update_busy:
+            if not self.after_meeting:
+                self.after_meeting = True
+                self.app.changed()
+            return
+        self.after_meeting = False
+        self.installing = True
+        if self._staged is not None:
+            try:
+                updates.hand_over(self._staged, u.version, ["--dev"] if Paths.dev else [])
+            except OSError:
+                self._fail(L("安装没有完成"), u)
+                return
+            self.app.quit()
             return
         if updates.install_root() is None:
             self._fail(L("请先用 install.sh 安装 Thoth"), u)
             return
-        self.installing, self.failure, self.progress = True, None, 0.0
+        self.progress = 0.0
         self.app.changed()
 
         def progress(p):
@@ -134,6 +152,8 @@ class Updates:
                 return
 
             def show():
+                if self.progress is None:
+                    return False
                 self.progress = p
                 self.app.changed()
                 return False
@@ -150,15 +170,26 @@ class Updates:
                 Log.d("update: failed %s" % type(e).__name__)
                 GLib.idle_add(lambda: self._fail(L("更新包无效"), u) and False)
                 return
-            GLib.idle_add(lambda: self._hand_over(tree, u) and False)
+            GLib.idle_add(self._prepared, tree)
         threading.Thread(target=run, name="Update", daemon=True).start()
 
-    def _hand_over(self, tree: str, u) -> None:
-        updates.hand_over(tree, u.version, ["--dev"] if Paths.dev else [])
-        self.app.quit()
+    def _prepared(self, tree: str) -> bool:
+        if self._requested is None:
+            updates.discard(tree)
+            return False
+        self._staged = tree
+        self.progress = None
+        self.installing = False
+        self.resume_if_ready()
+        return False
 
     def _fail(self, why: str, u) -> None:
+        if self._staged is not None:
+            updates.discard(self._staged)
+            self._staged = None
+
         def done(opened):
+            self._requested = None
             self.installing, self.progress, self.failure, self.opened = False, None, why, opened
             Log.d("update: in place failed; release page %s" % ("opened" if opened else "didn't open"))
             self.app.changed()
@@ -169,7 +200,7 @@ class Updates:
         if u is None:
             self.app.application.withdraw_notification("update")
             return
-        busy = self.app.listen.listening or self.app.speak.active
+        busy = self.app.update_busy or self._requested is not None
         if not updates.should_notify(u.version, updates.notified(), busy):
             return
         updates.remember_notified(u.version)
@@ -184,11 +215,15 @@ class Updates:
         if self.update is not None:
             open_uri(self.update.url)
 
+    def app_will_quit(self) -> None:
+        if self._staged is not None and not self.installing:
+            updates.discard(self._staged)
+            self._staged = None
+        self._requested = None
+
     def meeting_ended(self) -> None:
+        self.resume_if_ready()
         self.notify_if_due()
-        if self.after_meeting and not self.app.listen.listening:
-            self.after_meeting = False
-            self.install()
 
     def reopened(self) -> str | None:
         r = updates.take_result()
@@ -207,7 +242,9 @@ class Updates:
             return None
         if self.progress is not None:
             return LF("正在下载 %@：%lld%%", u.version, int(self.progress * 100))
-        if self.after_meeting or self.app.listen.listening:
+        if self.after_meeting:
+            return LF("新版本 %@", u.version) + " · " + L("会议结束后安装")
+        if self.app.update_busy:
             return LF("新版本 %@", u.version) + " · " + L("会后安装")
         return LF("新版本 %@", u.version) + " · " + L("安装并重新打开")
 
