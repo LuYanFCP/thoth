@@ -49,7 +49,7 @@ In meetings or livestreams, Thoth gives you live bilingual subtitles and writes 
 
 Installers are available on [the download page](https://thoth.0xnullpath.work/en/download/) and [Releases](https://github.com/LuYanFCP/thoth/releases). The iPhone and iPad app installs from [TestFlight](https://testflight.apple.com/join/6qzpqJQf). Every platform shares the same version number and meeting record format. The sections below use the Mac app to walk through the features.
 
-On Mac and Linux, select **Install after meeting** in the app to update when the recording and notes have been saved. When Thoth is idle, choose **Install and reopen**. If your installed copy still checks the Cicada repository, install the first Thoth release manually once.
+On Mac and Linux, select **Install after meeting** in the app to update when the recording and notes have been saved. When Thoth is idle, choose **Install and reopen**. If you tried the 1.11.0 preview or your copy still checks Cicada for updates, install Thoth 0.0.1 manually once.
 
 ## Features
 

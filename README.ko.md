@@ -49,7 +49,7 @@
 
 설치 파일은 [웹사이트 다운로드 페이지](https://thoth.0xnullpath.work/ko/download/)와 [Releases](https://github.com/LuYanFCP/thoth/releases)에서 받을 수 있습니다. iPhone·iPad 버전은 [TestFlight](https://testflight.apple.com/join/6qzpqJQf)에서 설치합니다. 모든 플랫폼이 버전 번호와 회의 기록 형식을 공유하며, 아래 기능은 Mac 버전을 기준으로 설명합니다.
 
-Mac과 Linux에서는 회의 중 **회의 후 설치**를 선택하면 녹음과 회의록을 저장한 뒤 업데이트하고 다시 엽니다. 회의가 없으면 바로 설치할 수 있습니다. Cicada 저장소에서 업데이트를 확인하는 구버전은 처음 한 번 Thoth의 Releases에서 직접 설치하세요.
+Mac과 Linux에서는 회의 중 **회의 후 설치**를 선택하면 녹음과 회의록을 저장한 뒤 업데이트하고 다시 엽니다. 회의가 없으면 바로 설치할 수 있습니다. 1.11.0 미리보기 버전을 사용했거나 설치된 앱이 Cicada 저장소에서 업데이트를 확인한다면 처음 한 번 Thoth 0.0.1을 직접 설치하세요.
 
 ## 주요 기능
 
