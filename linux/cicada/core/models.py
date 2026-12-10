@@ -241,7 +241,7 @@ class MeetingNotes:
 
     @property
     def is_empty(self) -> bool:
-        return not self.summary and not self.topics
+        return not (self.summary or self.topics or self.conclusions or self.todos or self.terms)
 
     def to_json(self) -> dict:
         return {"title": self.title, "summary": self.summary, "topics": [t.to_json() for t in self.topics],

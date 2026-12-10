@@ -1607,6 +1607,9 @@ struct SessionNotesView: View {
     private var generating: Bool { engine.generatingID == session.id }
     private var notesReady: Bool {
         let config = ai.config()
+        if !live, config.notesApart {
+            return ai.notesKey != nil && config.forNotes.base != nil && !config.forNotes.textModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
         return ai.usable && config.base != nil && !config.textModel.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
@@ -1644,9 +1647,9 @@ struct SessionNotesView: View {
                             HStack(spacing: 8) {
                                 if notesReady {
                                     SoftButton(generating ? L("正在生成…") : L("生成纪要"), dark: true) {
-                                        engine.generate(for: session.id)
+                                        model.openNoteRevision(session, mode: .generate)
                                     }
-                                    .disabled(generating)
+                                    .disabled(generating || !model.canReviseNotes(session, mode: .generate))
                                 } else {
                                     SoftButton(L("配置 AI 服务"), dark: true) { model.openTextAISettings() }
                                 }

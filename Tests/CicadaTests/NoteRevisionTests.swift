@@ -75,4 +75,27 @@ import Testing
         #expect(saved.voiceNames?["7"] == "Someone else")
         #expect(throws: (any Error).self) { try store.applyNotesRevision(draft, basedOn: current) }
     }
+
+    @Test func onlyAnAcceptedRewriteRemembersTheMeetingsWritingInstructions() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = SessionStore(root: root)
+        let id = store.begin().id
+        store.append(NoteDetailsTests.line("r", 1, "We need a technical review."))
+        store.setNotes(id, MeetingNotes(summary: "Original"))
+        store.end()
+        let source = try #require(store.session(id))
+        var draft = source
+        draft.notes = MeetingNotes(summary: "Rewritten")
+        draft.notesPrompt = "Explain technical decisions."
+        #expect(store.session(id)?.notesPrompt == nil)
+        try store.applyNotesRevision(draft, basedOn: source)
+        let reopenedStore = SessionStore(root: root)
+        let reopened = try #require(reopenedStore.session(id))
+        #expect(reopened.notesPrompt == draft.notesPrompt && reopened.notes?.summary == "Rewritten")
+        var standard = reopened
+        standard.notesPrompt = nil
+        try reopenedStore.applyNotesRevision(standard, basedOn: reopened)
+        #expect(reopenedStore.session(id)?.notesPrompt == nil)
+    }
 }

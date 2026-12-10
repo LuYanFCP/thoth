@@ -92,6 +92,83 @@ final class AIStub: URLProtocol, @unchecked Sendable {
         #expect(store.session(id)?.notes == source.notes)
     }
 
+    @Test func changingWritingInstructionsStartsAgainFromTheCorrectedTranscript() async throws {
+        let engine = NotesEngine(ai: client(), store: SessionStore(root: folder.appendingPathComponent("meetings")))
+        engine.language = { _ in "English" }
+        var source = try FolderExportTests.session()
+        source.endedAt = Date()
+        var first = NoteDetailsTests.line("r", 4, "Use TCP for the transfer.")
+        first.speaker = "them"
+        first.voice = 3
+        first.fixes = [LineFix(from: "TCP", to: "TLS")]
+        source.voiceNames = ["3": "Mira"]
+        source.lines = [first, NoteDetailsTests.line("s", 9, "The deadline is Friday.")]
+        source.notes = MeetingNotes(summary: "Old note marker")
+        AIStub.reset(200, AIStub.chatReply(#"{"summary":"First draft marker"}"#))
+        let firstDraft = try await engine.regeneratedNotes(for: source, instructions: "Summarize the technical decision.")
+        #expect(firstDraft.summary == "First draft marker" && source.notes?.summary == "Old note marker")
+        source.notes = firstDraft
+        AIStub.reset(200, AIStub.chatReply(#"{"todos":[{"text":"Deliver on Friday","evidence":["L2"]}]}"#))
+        let draft = try await engine.regeneratedNotes(for: source, instructions: "  List only the actions and deadlines.  ")
+        let messages = try #require(AIStub.seen.last?.body["messages"] as? [[String: String]])
+        let rules = try #require(messages.first?["content"])
+        let input = try #require(messages.last?["content"])
+        let data = try #require(try JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String: String])
+        #expect(data["instructions"] == "List only the actions and deadlines.")
+        #expect(data["transcript"]?.contains("[L1 00:04 Mira] Use TLS for the transfer.") == true)
+        #expect(data["transcript"]?.contains("[L2 00:09") == true && data["transcript"]?.contains("Friday") == true)
+        #expect(!rules.contains("Use TLS") && !rules.contains("at most 3 short sentences"))
+        #expect(!input.contains("Old note marker") && !input.contains("First draft marker"))
+        #expect(draft.todos.first?.t == 9 && draft.covered == 2 && draft.final)
+        #expect(source.notes == firstDraft)
+    }
+
+    @Test func longRewriteUsesTheSameInstructionsForEachPartAndTheFinalMerge() async throws {
+        let engine = NotesEngine(ai: client(), store: SessionStore(root: folder.appendingPathComponent("meetings")))
+        engine.language = { _ in "English" }
+        var source = try FolderExportTests.session()
+        source.endedAt = Date()
+        source.lines = [0, 3600, 7200].enumerated().map { i, t in NoteDetailsTests.line("line\(i)", Double(t), "Evidence \(i)") }
+        let style = "Explain why each option was rejected."
+        AIStub.reset(200, "")
+        AIStub.respond = { body in
+            let msgs = body["messages"] as? [[String: String]]
+            let input = (msgs?.last?["content"]).flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+            let raw = input?["parts"] == nil
+                ? #"{"summary":"Part summary","topics":[{"title":"Part detail","points":[{"text":"An early tradeoff","evidence":["L1"]}]}]}"#
+                : #"{"summary":"Final comparison","topics":[{"title":"Combined rationale","points":[{"text":"A supported decision","evidence":["L3"]}]}]}"#
+            return (200, AIStub.chatReply(raw))
+        }
+        let result = try await engine.regeneratedNotes(for: source, instructions: style)
+        let inputs = try AIStub.seen.map { request -> [String: Any] in
+            let msgs = try #require(request.body["messages"] as? [[String: String]])
+            return try #require(try JSONSerialization.jsonObject(with: Data((msgs.last?["content"] ?? "").utf8)) as? [String: Any])
+        }
+        #expect(inputs.count == 3 && inputs.allSatisfy { $0["instructions"] as? String == style })
+        let parts = inputs.compactMap { $0["transcript"] as? String }.joined()
+        #expect(parts.contains("[L1") && parts.contains("[L2") && parts.contains("[L3"))
+        let mergedParts = try #require(inputs.last?["parts"] as? [[String: Any]])
+        #expect(mergedParts.count == 2 && mergedParts.allSatisfy { ($0["topics"] as? [[String: Any]])?.first?["title"] as? String == "Part detail" })
+        #expect(result.topics.first?.title == "Combined rationale")
+        #expect(result.topics.first?.pointTime(0) == 7200)
+    }
+
+    @Test func anIndependentNotesServiceCanRewriteWithoutATranslationKey() async throws {
+        let ai = client()
+        ai.config = {
+            AIConfig(provider: .custom, base: nil, textModel: "", notesModel: "local-notes",
+                     notesBase: URL(string: "http://localhost:51999/v1"), notesOwnService: true)
+        }
+        let engine = NotesEngine(ai: ai, store: SessionStore(root: folder.appendingPathComponent("meetings")))
+        engine.language = { _ in "English" }
+        var source = try FolderExportTests.session()
+        source.endedAt = Date()
+        source.lines = [NoteDetailsTests.line("r", 4, "We need a rehearsal.")]
+        AIStub.reset(200, AIStub.chatReply(#"{"summary":"A rehearsal is needed."}"#))
+        let notes = try await engine.regeneratedNotes(for: source, instructions: "Summarize the decision.")
+        #expect(notes.summary == "A rehearsal is needed." && AIStub.seen.first?.url?.host == "localhost")
+    }
+
     @Test func noteRefinementSendsTranscriptAsUserData() async throws {
         let ai = client()
         var s = try FolderExportTests.session()
