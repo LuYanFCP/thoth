@@ -675,6 +675,14 @@ class Notes(Base):
         self.assertEqual(3.0, nxt.topics[0].point_time(0))
         self.assertEqual(2.0, nxt.todos[0].t)
 
+    def test_action_only_notes_and_mac_writing_instructions_survive_a_round_trip(self):
+        record = {"id": "review", "title": "Review", "startedAt": "2026-12-01T09:00:00Z",
+                  "notes": {"todos": [{"text": "Book the rehearsal"}]}, "notesPrompt": "Write only actions."}
+        saved = Session.from_json(record)
+        self.assertFalse(saved.notes.is_empty)
+        self.assertEqual(saved.to_json()["notesPrompt"], record["notesPrompt"])
+        self.assertEqual(saved.to_json()["notes"]["todos"][0]["text"], "Book the rehearsal")
+
     def test_notes_prompt_is_the_macs(self):
         lines = [TranscriptLine(t=1.0, src="你好", speaker="them"), TranscriptLine(t=65.0, src="我来说", speaker="me")]
         p = notesmod.prompt(MeetingNotes(), lines, 0, "Simplified Chinese", final=False)

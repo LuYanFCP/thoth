@@ -46,12 +46,13 @@ struct SpeakerTextMenu: NSViewRepresentable {
 }
 
 extension AppModel {
-    func canReviseNotes(_ session: Session) -> Bool {
-        session.endedAt != nil && !session.lines.isEmpty && canEditNotes(session)
+    func canReviseNotes(_ session: Session, mode: NoteRevisionRequest.Mode = .name) -> Bool {
+        session.endedAt != nil && !session.lines.isEmpty && session.id != store.liveID && session.importing != true
+            && importer.status(of: session) == nil && (mode == .generate || !(session.notes?.isEmpty ?? true))
     }
 
     func openNoteRevision(_ session: Session, mode: NoteRevisionRequest.Mode) {
-        guard let current = store.session(session.id), canReviseNotes(current) else { return }
+        guard let current = store.session(session.id), canReviseNotes(current, mode: mode) else { return }
         let names = lastSpeakerCorrection.flatMap { $0.session == current.id ? $0 : nil }
         noteRevision = NoteRevisionRequest(source: current, mode: mode, oldName: names?.old ?? "", newName: names?.new ?? "")
     }
@@ -100,46 +101,57 @@ struct NoteRevisionSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var oldName: String
     @State private var newName: String
+    @State private var instructions: String
+    @State private var source: Session
     @State private var generated: Session?
     @State private var showOriginal = false
     @State private var error: String?
     @State private var outdated = false
-    @State private var attempt = 0
+    @State private var work: Task<Void, Never>?
 
     init(model: AppModel, request: NoteRevisionRequest) {
         self.model = model
         self.request = request
         _oldName = State(initialValue: request.oldName)
         _newName = State(initialValue: request.newName)
+        _instructions = State(initialValue: request.source.notesPrompt ?? "")
+        _source = State(initialValue: request.source)
     }
+
+    private var trimmed: String { instructions.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var promptChanged: Bool { generated.map { ($0.notesPrompt ?? "") != trimmed } ?? false }
 
     var body: some View {
         let rename = request.mode == .name
-        let candidate = rename ? request.source.replacingNoteName(oldName, with: newName) : generated
+        let candidate = rename ? source.replacingNoteName(oldName, with: newName) : generated
         VStack(alignment: .leading, spacing: 14) {
-            Text(rename ? L("替换纪要中的人名") : L("重新生成纪要")).font(.title2.bold())
+            Text(rename ? L("替换纪要中的人名") : source.notes?.isEmpty == false ? L("重新生成纪要") : L("生成纪要")).font(.title2.bold())
             if rename {
                 HStack {
                     TextField(L("纪要里的旧名字"), text: $oldName)
                     Image(systemName: "arrow.right").foregroundStyle(Palette.secondary)
                     TextField(L("正确名字"), text: $newName)
                 }.textFieldStyle(.roundedBorder)
-            }
+            } else { promptEditor }
             if let error {
                 Text(verbatim: error).foregroundStyle(Palette.secondary).textSelection(.enabled)
-            } else if !rename, candidate == nil {
-                HStack { ProgressView().controlSize(.small); Text("正在按最新逐字稿生成纪要…") }
+            } else if !rename, promptChanged, work == nil {
+                Text("提示词已修改，生成新预览后即可采用。").font(.callout).foregroundStyle(Palette.secondary)
             } else if rename, candidate == nil, !oldName.isEmpty, !newName.isEmpty {
                 Text("没有找到可替换的人名。").foregroundStyle(Palette.secondary)
             }
             if candidate != nil {
-                Picker(L("纪要预览"), selection: $showOriginal) {
-                    Text("新版预览").tag(false)
-                    Text("当前纪要").tag(true)
-                }.pickerStyle(.segmented).frame(maxWidth: 275)
+                if source.notes?.isEmpty == false {
+                    Picker(L("纪要预览"), selection: $showOriginal) {
+                        Text("新版预览").tag(false)
+                        Text("当前纪要").tag(true)
+                    }.pickerStyle(.segmented).frame(maxWidth: 275)
+                } else { Text("新版预览").font(.headline) }
+            } else if !rename, source.notes?.isEmpty == false {
+                Text("当前纪要").font(.headline)
             }
             Divider()
-            let shown = (showOriginal ? nil : candidate) ?? request.source
+            let shown = (showOriginal ? nil : candidate) ?? source
             ScrollView {
                 if let notes = shown.notes {
                     VStack(alignment: .leading, spacing: 12) {
@@ -151,32 +163,71 @@ struct NoteRevisionSheet: View {
             Divider()
             HStack {
                 Button(L("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-                if !rename, error != nil, generated == nil { Button(L("重试")) { attempt += 1 } }
                 Spacer()
-                Button(L("采用并替换纪要")) {
+                Button(source.notes?.isEmpty == false ? L("采用并替换纪要") : L("保存")) {
                     guard let candidate else { return }
                     do {
-                        guard !model.notes.settling(request.source.id) else { throw NoteRevisionProblem.changed }
-                        try model.store.applyNotesRevision(candidate, basedOn: request.source)
-                        if let saved = model.store.session(request.source.id)?.notes { model.notes.applyEdited(saved, id: request.source.id) }
+                        guard !model.notes.settling(source.id) else { throw NoteRevisionProblem.changed }
+                        try model.store.applyNotesRevision(candidate, basedOn: source)
+                        if let saved = model.store.session(source.id)?.notes { model.notes.applyEdited(saved, id: source.id) }
                         dismiss()
                     } catch NoteRevisionProblem.changed {
                         outdated = true
-                        error = NoteRevisionProblem.changed.localizedDescription
+                        error = rename ? NoteRevisionProblem.changed.localizedDescription : L("会议内容已更改，请重新生成预览。")
                     } catch { self.error = error.localizedDescription }
-                }.keyboardShortcut(.defaultAction).disabled(candidate == nil || outdated)
+                }.keyboardShortcut(rename ? .defaultAction : nil).disabled(candidate == nil || outdated || promptChanged || work != nil)
             }
         }
-        .padding(22).frame(width: 560, height: 500)
-        .task(id: attempt) {
-            guard request.mode == .generate else { return }
+        .padding(22).frame(width: 560, height: rename ? 500 : 550)
+        .onChange(of: trimmed) { _, _ in
+            work?.cancel()
+            work = nil
             error = nil
-            generated = nil
+        }
+        .onDisappear { work?.cancel() }
+    }
+
+    private var promptEditor: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("整份纪要的写作要求").font(.headline)
+            ZStack(alignment: .topLeading) {
+                TextEditor(text: $instructions)
+                    .font(.body).scrollContentBackground(.hidden).padding(3)
+                    .accessibilityLabel(L("整份纪要的写作要求"))
+                if instructions.isEmpty {
+                    Text("例如：详细写出技术决策、备选方案和取舍依据。留空使用默认写法。")
+                        .font(.body).foregroundStyle(Palette.tertiary).padding(.horizontal, 8).padding(.top, 4).allowsHitTesting(false)
+                }
+            }
+            .frame(height: 64).background(RoundedRectangle(cornerRadius: 6).strokeBorder(Palette.line))
+            HStack(spacing: 8) {
+                Button(generated == nil || promptChanged ? L("生成预览") : L("再生成一次")) { generate() }
+                    .keyboardShortcut(.return, modifiers: .command).disabled(work != nil)
+                if work != nil {
+                    ProgressView().controlSize(.small)
+                    Text("正在按最新逐字稿生成纪要…").font(.callout).foregroundStyle(Palette.secondary)
+                }
+            }
+        }
+    }
+
+    private func generate() {
+        guard let current = model.store.session(request.source.id), model.canReviseNotes(current, mode: .generate) else {
+            error = NoteRevisionProblem.changed.localizedDescription
+            return
+        }
+        let prompt = trimmed
+        error = nil
+        work = Task { @MainActor in
             do {
-                var s = request.source
-                s.notes = try await model.notes.regeneratedNotes(for: s)
+                var draft = current
+                draft.notes = try await model.notes.regeneratedNotes(for: current, instructions: prompt)
                 try Task.checkCancellation()
-                generated = s
+                draft.notesPrompt = prompt.isEmpty ? nil : prompt
+                source = current
+                generated = draft
+                showOriginal = false
+                outdated = false
             } catch {
                 guard !Task.isCancelled else { return }
                 self.error = (error as? AIClient.Failure).map { issue in
@@ -188,6 +239,7 @@ struct NoteRevisionSheet: View {
                     }
                 } ?? error.localizedDescription
             }
+            work = nil
         }
     }
 }

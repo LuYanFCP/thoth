@@ -1698,3 +1698,9 @@
 "当前纪要" = "Current notes";
 "采用并替换纪要" = "Apply and Replace Notes";
 "请求太频繁，请稍后再试。" = "Too many requests. Try again later.";
+"整份纪要的写作要求" = "Writing instructions for these notes";
+"例如：详细写出技术决策、备选方案和取舍依据。留空使用默认写法。" = "For example, explain each technical decision, the alternatives, and the tradeoffs. Leave blank for the default style.";
+"生成预览" = "Generate Preview";
+"再生成一次" = "Generate Again";
+"提示词已修改，生成新预览后即可采用。" = "Generate a new preview to apply the revised instructions.";
+"会议内容已更改，请重新生成预览。" = "The meeting has changed. Generate a new preview.";

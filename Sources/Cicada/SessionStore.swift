@@ -42,6 +42,7 @@ struct Session: Codable, Identifiable, Equatable {
     var calendarTitle: String? = nil
     var tags: [String]? = nil
     var noteDetails: [NoteDetailBatch]? = nil
+    var notesPrompt: String? = nil
 
     var duration: TimeInterval { (endedAt ?? Date()).timeIntervalSince(startedAt) }
 
@@ -368,11 +369,12 @@ final class SessionStore: ObservableObject {
               var notes = draft.notes, !notes.isEmpty else { throw NoteRevisionProblem.changed }
         var current = sessions[i]
         guard current.endedAt != nil, current.importing != true, current.lines == original.lines,
-              current.notes == original.notes, current.noteDetails == original.noteDetails,
+              current.notes == original.notes, current.noteDetails == original.noteDetails, current.notesPrompt == original.notesPrompt,
               current.voiceNames == original.voiceNames, current.voiceProfiles == original.voiceProfiles,
               current.voiceGuesses == original.voiceGuesses else { throw NoteRevisionProblem.changed }
         notes.updatedAt = Date()
         current.notes = notes
+        current.notesPrompt = draft.notesPrompt
         current.noteDetails = draft.noteDetails
         try commitNoteChange(current, at: i)
     }

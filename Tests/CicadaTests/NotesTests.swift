@@ -76,27 +76,27 @@ import Testing
         #expect(NotesEngine.shortened("short") == "short")
     }
 
-    @Test func livePromptSendsOnlyTheLatestTopics() {
+    @Test func livePromptSendsOnlyTheLatestTopics() throws {
         var notes = MeetingNotes()
         notes.summary = "summary"
         notes.topics = [topic(0, "最早的话题"), topic(100, "第二个话题"), topic(200, "当前话题")]
         notes.covered = 20
-        let p = NotesEngine.prompt(notes: notes, lines: lines(24), from: 20, language: "Simplified Chinese", final: false, frozen: 1)
+        let p = try NotesEngine.prompt(notes: notes, lines: lines(24), from: 20, language: "Simplified Chinese", final: false, frozen: 1).rules
         let json = p.components(separatedBy: "Current notes")[1].components(separatedBy: "\n\n")[0]
         #expect(p.contains("Earlier topics"))
         #expect(p.contains("- 00:00 最早的话题: s"))
         #expect(!json.contains("最早的话题"))
         #expect(json.contains("第二个话题") && json.contains("当前话题"))
-        let fresh = NotesEngine.prompt(notes: notes, lines: lines(24), from: 20, language: "Simplified Chinese", final: false)
+        let fresh = try NotesEngine.prompt(notes: notes, lines: lines(24), from: 20, language: "Simplified Chinese", final: false).rules
         #expect(!fresh.contains("Earlier topics"))
     }
 
-    @Test func livePromptAsksForOneSentenceSummaries() {
+    @Test func livePromptAsksForOneSentenceSummaries() throws {
         var notes = MeetingNotes()
         notes.summary = "summary"
         notes.topics = (0..<8).map { topic(Double($0 * 10), "t\($0)") }
         notes.covered = 20
-        let p = NotesEngine.prompt(notes: notes, lines: lines(24), from: 20, language: "English", final: false, frozen: 6)
+        let p = try NotesEngine.prompt(notes: notes, lines: lines(24), from: 20, language: "English", final: false, frozen: 6).rules
         #expect(!p.contains("do not start a new topic"))
         #expect(p.contains("never append to it"))
     }
@@ -110,15 +110,15 @@ import Testing
         #expect(NotesEngine.parts([]) == [])
     }
 
-    @Test func partPromptKeepsLineNumbers() {
+    @Test func partPromptKeepsLineNumbers() throws {
         let all = lines(720)
-        let p = NotesEngine.prompt(notes: MeetingNotes(), lines: Array(all.prefix(480)), from: 240, language: "English",
-                                   final: true, part: (2, 3))
+        let p = try NotesEngine.prompt(notes: MeetingNotes(), lines: Array(all.prefix(480)), from: 240, language: "English",
+                                   final: true, part: (2, 3)).rules
         #expect(p.contains("part 2 of 3"))
         #expect(p.contains("[L241 40:00 对方] line 240"))
         #expect(!p.contains("[L238 "))
         #expect(p.contains("This part ran 39:50"))
-        let merge = NotesEngine.mergePrompt(parts: ["{\"summary\":\"a\"}", "{\"summary\":\"b\"}"], lines: all, language: "English", voices: false)
+        let merge = try NotesEngine.mergePrompt(parts: ["{\"summary\":\"a\"}", "{\"summary\":\"b\"}"], lines: all, language: "English", voices: false).rules
         #expect(merge.contains("Part 2 of 2:\n{\"summary\":\"b\"}"))
         #expect(merge.contains("Return the full notes as one JSON object"))
         #expect(merge.contains("\"topics\": []"))
