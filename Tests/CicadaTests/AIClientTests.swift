@@ -65,6 +65,28 @@ final class AIStub: URLProtocol, @unchecked Sendable {
         return ai
     }
 
+    @Test func rewriteUsesExistingNotesAndWaitsForApproval() async throws {
+        let ai = client()
+        let store = SessionStore(root: folder.appendingPathComponent("meetings"))
+        let id = store.begin().id
+        store.append(NoteDetailsTests.line("r", 8, "Friday at noon."))
+        store.setNotes(id, MeetingNotes(summary: "Release planned"))
+        store.end()
+        let source = try #require(store.session(id))
+        let engine = NotesEngine(ai: ai, store: store)
+        AIStub.reset(200, AIStub.chatReply(#"{"changes":[{"field":"summary","text":"Release Friday at noon."}]}"#))
+        var candidate = source
+        candidate.notes = try await engine.revisedNotes(for: source, instruction: "Include the time")
+        let messages = try #require(AIStub.seen.last?.body["messages"] as? [[String: String]])
+        let data = try #require(messages.last?["content"])
+        #expect(messages.last?["role"] == "user")
+        #expect(data.contains("Include the time") && data.contains("Release planned") && data.contains("Friday at noon."))
+        #expect(store.session(id)?.notes == source.notes)
+        try store.applyNotesRevision(candidate, basedOn: source)
+        #expect(store.session(id)?.notes?.summary == "Release Friday at noon.")
+        #expect(store.session(id)?.lines == source.lines)
+    }
+
     @Test func regeneratingUsesConfirmedSpeakersAndOnlySavesAnAcceptedDraft() async throws {
         let ai = client()
         let store = SessionStore(root: folder.appendingPathComponent("meetings"))

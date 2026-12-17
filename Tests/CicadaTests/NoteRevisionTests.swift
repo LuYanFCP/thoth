@@ -3,6 +3,33 @@ import Testing
 @testable import Cicada
 
 @MainActor @Suite struct NoteRevisionTests {
+    @Test func targetedChangesPreserveEvidenceAndOriginal() throws {
+        let id = UUID()
+        let original = MeetingNotes(summary: "Original", topics: [
+            NoteTopic(start: 4, title: "Plan", summary: "", points: ["Next week"], pointTimes: [5])
+        ], todos: [NoteItem(text: "Review", support: 2, t: 6, entryID: id)], covered: 12, final: true)
+        let rewrite = NoteRewrite(original)
+        #expect(rewrite.values["topic.0.point.0"] == "Next week")
+        let draft = try rewrite.applying(#"{"changes":[{"field":"topic.0.point.0","text":"Friday"},{"field":"todo.0.owner","text":"Ann"}]}"#)
+        var expected = original
+        expected.topics[0].points[0] = "Friday"
+        expected.todos[0].owner = "Ann"
+        #expect(draft == expected)
+        #expect(rewrite.original == original)
+    }
+
+    @Test func rejectInvalidOrUnchangedRewrites() {
+        let rewrite = NoteRewrite(MeetingNotes(summary: "Original"))
+        for raw in [
+            "bad", #"{"changes":[]}"#, #"{"changes":[{"field":"summary","text":"Original"}]}"#,
+            #"{"changes":[{"field":"summary","text":" "}]}"#,
+            #"{"changes":[{"field":"summary","text":"A"},{"field":"summary","text":"B"}]}"#,
+            #"{"changes":[{"field":"summary","text":"A"},{"field":"covered","text":"0"}]}"#
+        ] {
+            #expect(throws: NoteRevisionProblem.self) { try rewrite.applying(raw) }
+        }
+    }
+
     @Test func replacingSpeakerOneKeepsSpeakerTenIntact() {
         let original = MeetingNotes(summary: "说话人1约了说话人10。Speaker 1 called Speaker 10.")
         let named = SpeakerLabels.named(original, [1: "Ann"])

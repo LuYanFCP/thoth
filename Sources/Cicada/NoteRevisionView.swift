@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 struct NoteRevisionRequest: Identifiable {
-    enum Mode { case generate, name }
+    enum Mode { case generate, name, rewrite }
     let id = UUID()
     let source: Session
     let mode: Mode
@@ -104,6 +104,8 @@ struct NoteRevisionSheet: View {
     @State private var showOriginal = false
     @State private var error: String?
     @State private var outdated = false
+    @State private var instruction = ""
+    @State private var busy = false
     @State private var attempt = 0
 
     init(model: AppModel, request: NoteRevisionRequest) {
@@ -115,10 +117,29 @@ struct NoteRevisionSheet: View {
 
     var body: some View {
         let rename = request.mode == .name
+        let rewrite = request.mode == .rewrite
         let candidate = rename ? request.source.replacingNoteName(oldName, with: newName) : generated
         VStack(alignment: .leading, spacing: 14) {
-            Text(rename ? L("替换纪要中的人名") : L("重新生成纪要")).font(.title2.bold())
-            if rename {
+            Text(rewrite ? L("用 AI 修改纪要") : rename ? L("替换纪要中的人名") : L("重新生成纪要")).font(.title2.bold())
+            if rewrite {
+                HStack {
+                    TextField(L("例如，把总结精简成三句话"), text: $instruction, axis: .vertical)
+                        .lineLimit(1...4).textFieldStyle(.roundedBorder).disabled(busy || outdated)
+                        .onChange(of: instruction) {
+                            generated = nil
+                            showOriginal = false
+                            error = nil
+                        }
+                    if busy { ProgressView().controlSize(.small) }
+                    Button(L("生成修改预览")) {
+                        busy = true
+                        generated = nil
+                        showOriginal = false
+                        error = nil
+                        attempt += 1
+                    }.disabled(busy || outdated || instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            } else if rename {
                 HStack {
                     TextField(L("纪要里的旧名字"), text: $oldName)
                     Image(systemName: "arrow.right").foregroundStyle(Palette.secondary)
@@ -127,7 +148,7 @@ struct NoteRevisionSheet: View {
             }
             if let error {
                 Text(verbatim: error).foregroundStyle(Palette.secondary).textSelection(.enabled)
-            } else if !rename, candidate == nil {
+            } else if request.mode == .generate, candidate == nil {
                 HStack { ProgressView().controlSize(.small); Text("正在按最新逐字稿生成纪要…") }
             } else if rename, candidate == nil, !oldName.isEmpty, !newName.isEmpty {
                 Text("没有找到可替换的人名。").foregroundStyle(Palette.secondary)
@@ -151,7 +172,7 @@ struct NoteRevisionSheet: View {
             Divider()
             HStack {
                 Button(L("取消")) { dismiss() }.keyboardShortcut(.cancelAction)
-                if !rename, error != nil, generated == nil { Button(L("重试")) { attempt += 1 } }
+                if request.mode == .generate, error != nil, generated == nil { Button(L("重试")) { attempt += 1 } }
                 Spacer()
                 Button(L("采用并替换纪要")) {
                     guard let candidate else { return }
@@ -169,12 +190,17 @@ struct NoteRevisionSheet: View {
         }
         .padding(22).frame(width: 560, height: 500)
         .task(id: attempt) {
-            guard request.mode == .generate else { return }
+            guard request.mode == .generate || (rewrite && attempt > 0) else { return }
+            defer { busy = false }
             error = nil
             generated = nil
             do {
                 var s = request.source
-                s.notes = try await model.notes.regeneratedNotes(for: s)
+                if rewrite {
+                    s.notes = try await model.notes.revisedNotes(for: s, instruction: instruction)
+                } else {
+                    s.notes = try await model.notes.regeneratedNotes(for: s)
+                }
                 try Task.checkCancellation()
                 generated = s
             } catch {

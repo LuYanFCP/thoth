@@ -1698,3 +1698,8 @@
 "当前纪要" = "Current notes";
 "采用并替换纪要" = "Apply and Replace Notes";
 "请求太频繁，请稍后再试。" = "Too many requests. Try again later.";
+"用 AI 修改纪要…" = "Edit Notes with AI…";
+"用 AI 修改纪要" = "Edit Notes with AI";
+"例如，把总结精简成三句话" = "For example, shorten the summary to three sentences";
+"生成修改预览" = "Preview Changes";
+"没有可应用的修改，请调整指令。" = "No changes to apply. Try rephrasing your request.";
