@@ -1,11 +1,12 @@
 import Foundation
 
 enum NoteRevisionProblem: LocalizedError {
-    case changed, invalidReply, missingService
+    case changed, unchanged, invalidReply, missingService
 
     var errorDescription: String? {
         switch self {
         case .changed: return L("逐字稿、发言人或纪要已更改，请关闭后重新预览。")
+        case .unchanged: return L("没有可应用的修改，请调整指令。")
         case .invalidReply: return L("服务没有返回可用的纪要，请重试。")
         case .missingService: return L("请先在设置中配置纪要服务。")
         }

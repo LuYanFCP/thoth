@@ -1184,6 +1184,7 @@ struct MainWindowView: View {
             }
             if active == "notes", model.canReviseNotes(s) {
                 Menu {
+                    Button(L("用 AI 修改纪要…")) { model.openNoteRevision(s, mode: .rewrite) }
                     Button(L("重新生成纪要…")) { model.openNoteRevision(s, mode: .generate) }
                     Button(L("替换纪要中的人名…")) { model.openNoteRevision(s, mode: .name) }
                 } label: {
